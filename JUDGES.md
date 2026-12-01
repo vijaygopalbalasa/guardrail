@@ -8,6 +8,23 @@ Why it matters: Velocity's docs say a compromised delegate can at worst ["trade 
 Guardrail is the delegate that bounds "badly". Velocity's own margin cap covers leverage; Guardrail adds order size, worst-case exposure,
 daily notional, price band and daily loss.
 
+## 0. Built during the hackathon (Dec 1 to 8): Guardrail Watch
+
+Everything after the tag `pre-hackathon-dec1` is this week's work
+([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)): phone alerts when the agent is
+refused or nears a cap, and a one-tap stop. Before this week the guard already refused orders and had a `set_paused`
+instruction; what is new is that the owner hears about it and can stop the agent from a phone.
+
+- No install, 30 seconds: `node watch/watch.mjs --guard HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg --once` reads the demo guard
+  on devnet (no key, no npm install). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app.
+- The stop page for the same guard: [stop.html](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg).
+  Only the owner wallet gets a button; one signature pauses the agent and cancels the orders the agent placed (never the owner's own).
+- Receipts: `notes/watch-e2e-devnet.txt` (on devnet: pause alert, the agent's next order refused on chain as paused, alert,
+  resume alert, each with its transaction); `notes/stop-page-e2e.txt` (browser with a test wallet: 3 agent orders cancelled,
+  the owner's own order still open); CI step 9 runs the watcher end to end on a local validator.
+- Your own: the last step of [setup.html](https://guardrail-perps.vercel.app/setup.html) gives your guard a topic, the watcher
+  command and its stop page.
+
 ## 1. One minute, nothing to install
 
 `node demo/replay-llm.mjs` (no key, no SOL, no `npm install`): the language-model agent's recorded devnet run, turn by
