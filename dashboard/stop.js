@@ -4,8 +4,8 @@
 import { checkedGuard, checkedVelocityUser, REASONS } from "./guard-view.js?v=36";
 import { measure } from "./render.js?v=36";
 import { themeToggle } from "./theme.js?v=4";
-import { parseKey, setupRpc, setPausedIx, cancelAllOrdersIx, addressesFor, activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature } from "./setup-tx.js?v=38";
-import { stopPlan, walletDeepLinks } from "./stop-logic.js?v=3";
+import { parseKey, setupRpc, setPausedIx, cancelOrdersByIdsIx, addressesFor, activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature } from "./setup-tx.js?v=39";
+import { stopPlan, walletDeepLinks, agentOrderIds } from "./stop-logic.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 themeToggle($("theme"));
@@ -62,7 +62,8 @@ function render() {
     ["Owner", g.owner],
     ["Orders accepted", String(g.acceptedCount)],
     ["Orders refused", String(refusedTotal)],
-    ["Open orders on Velocity", String(state.user?.orders.length ?? 0)],
+    ["Agent's open orders", String(agentOrderIds(g, state.user).length)],
+    ["Your own open orders", String((state.user?.orders.length ?? 0) - agentOrderIds(g, state.user).length)],
     ["Last refusal", Number(lr.rule) ? measure(Number(lr.rule), lr.value, lr.cap, Number(lr.reason)) || REASONS[Number(lr.reason)] || "" : "none"],
   ];
   $("facts").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
@@ -70,7 +71,7 @@ function render() {
 }
 
 function renderAction() {
-  const plan = stopPlan({ guard: state.guard, connected: state.owner, openOrders: state.user?.orders.length ?? 0 });
+  const plan = stopPlan({ guard: state.guard, connected: state.owner, openOrders: agentOrderIds(state.guard, state.user).length });
   const box = $("wallets");
   if (plan.kind === "connect") {
     box.replaceChildren(...(wallets.length < 2 ? [wallets[0] ?? null] : wallets).map((w) => {
@@ -138,7 +139,8 @@ async function ownerIxs(paused, cancel) {
   const a = await addressesFor(state.owner);
   if (a.velocityUser !== state.guard.velocityUser) throw new Error("this guard's Velocity account is not the owner's main account; cancel the orders in Velocity directly");
   const perps = await Promise.all(activeMarkets(state.userU8, 0).map(async (i) => { const ad = await perpMarketAddress(i); return { address: ad, data: (await info(ad)).data }; }));
-  ixs.push(cancelAllOrdersIx(state.owner, a, pricingAccounts(a.spot0, (await info(a.spot0)).data, perps)));
+  const ids = agentOrderIds(state.guard, state.user);
+  if (ids.length) ixs.push(cancelOrdersByIdsIx(state.owner, a, ids, pricingAccounts(a.spot0, (await info(a.spot0)).data, perps)));
   return ixs;
 }
 
@@ -160,7 +162,7 @@ async function setPaused(paused, cancel) {
       await new Promise((r) => setTimeout(r, 1500));
     }
     await readGuard();
-    $("status").replaceChildren(paused ? (cancel ? "Paused, open orders cancelled. " : "Paused. ") : "Resumed. ", el("a", { href: `https://explorer.solana.com/tx/${sig}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer" }, "See the transaction"));
+    $("status").replaceChildren(paused ? (cancel ? "Paused, the agent's open orders cancelled. " : "Paused. ") : "Resumed. ", el("a", { href: `https://explorer.solana.com/tx/${sig}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer" }, "See the transaction"));
   } catch (e) {
     say(/reject|declin|cancel/i.test(e.message) ? "You declined in the wallet. Nothing was sent." : /insufficient|0x1\b/.test(e.message) ? "The owner wallet needs a little devnet SOL for the fee (faucet.solana.com)." : e.message);
   } finally { state.busy = false; renderAction(); }

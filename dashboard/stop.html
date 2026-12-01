@@ -33,10 +33,10 @@
     <p id="wallet-help" class="note" hidden></p>
     <p id="status" class="note" aria-live="polite"></p>
     <p class="note">Pausing stops new orders on chain, checked by the guard program itself, so it holds even if the agent's own
-      software ignores you. Exits that only shrink a position and cancels still pass, so the agent is never trapped in a trade.
+      software ignores you. Exits that only shrink a position and cancels still pass, so the agent is never trapped in a trade. The button cancels only the orders the agent placed through the guard; your own orders are never touched.
       Only the wallet that owns this guard can pause or resume it. Devnet.</p>
   </section>
 </div>
-<script type="module" src="./stop.js?v=2"></script>
+<script type="module" src="./stop.js?v=3"></script>
 </body>
 </html>

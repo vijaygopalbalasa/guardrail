@@ -1,9 +1,10 @@
-stop page e2e, local validator, 2026-12-01T14:32:25Z (node client/test/stop-page.e2e.mjs after scripts/local-validator.sh start, node demo/setup.mjs, node demo/agent.mjs runaway)
-ok  demo guard trading with 3 resting orders
+stop page e2e, local validator, 2026-12-01T14:57:51Z (node client/test/stop-page.e2e.mjs after scripts/local-validator.sh start, node demo/setup.mjs, node demo/agent.mjs runaway)
+ok  demo guard trading; the agent has 3 resting orders, the owner 1 of their own
 ok  another wallet gets no pause button and a plain reason
 page button: Pause agent and cancel its 3 open orders
-page: Paused, open orders cancelled. See the transaction
-ok  on chain: paused, 3 orders cancelled (now 0)
+page: Paused, the agent's open orders cancelled. See the transaction
+ok  on chain: paused, the agent's 3 orders cancelled (now 0)
+ok  the owner's own order is still open
 ok  page shows Agent PAUSED
 ok  on chain: resumed
 stop page e2e: PASS

@@ -1,7 +1,7 @@
 // The stop page's decisions, without a browser: what the owner sees and can press.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stopPlan, walletDeepLinks } from "../../dashboard/stop-logic.js";
+import { stopPlan, walletDeepLinks, agentOrderIds } from "../../dashboard/stop-logic.js";
 
 const OWNER = "Own11111111111111111111111111111111111111111";
 const g = (paused) => ({ owner: OWNER, paused });
@@ -36,4 +36,12 @@ test("deep links open this exact page inside Phantom or Solflare, URL-encoded", 
   const l = walletDeepLinks(page, "https://guardrail-perps.vercel.app");
   assert.equal(l.phantom, `https://phantom.com/ul/browse/${encodeURIComponent(page)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
   assert.equal(l.solflare, `https://solflare.com/ul/v1/browse/${encodeURIComponent(page)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
+});
+
+test("only the agent's orders are cancelled: open orders the guard placed, never the owner's own", () => {
+  const guard = { placedOrderIds: [11, 12, 40] };
+  const user = { orders: [{ orderId: 11 }, { orderId: 12 }, { orderId: 77 }] }; // 77: the owner's own; 40: already gone
+  assert.deepEqual(agentOrderIds(guard, user), [11, 12]);
+  assert.deepEqual(agentOrderIds(guard, { orders: [{ orderId: 77 }] }), []);
+  assert.deepEqual(agentOrderIds(guard, null), []);
 });

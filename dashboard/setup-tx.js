@@ -227,6 +227,13 @@ export function setPausedIx(owner, guard, paused) {
   return { programId: GUARD_PROGRAM_ID, keys: [meta(owner, true, false), meta(guard, false, true)], data: Uint8Array.of(...tag("set_paused"), paused ? 1 : 0) };
 }
 
+/** Velocity's cancel_orders_by_ids, signed by the owner (the account's authority): cancels exactly these order ids. */
+export function cancelOrdersByIdsIx(owner, a, ids, remaining) {
+  const w = new W().bytes([134, 19, 144, 165, 94, 240, 210, 94]).u32(ids.length);
+  for (const id of ids) w.u32(id);
+  return { programId: VELOCITY_PROGRAM_ID, keys: [meta(a.state, false, false), meta(a.velocityUser, false, true), meta(owner, true, false), ...remaining], data: w.done() };
+}
+
 /** Velocity's own cancel_orders with every filter empty: the owner (the account's authority) cancels all its open orders. */
 /** `remaining` = pricingAccounts(...) for the markets with orders (Velocity loads each market and its oracle). */
 export function cancelAllOrdersIx(owner, a, remaining) {

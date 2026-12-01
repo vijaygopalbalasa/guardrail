@@ -21,3 +21,9 @@ export function walletDeepLinks(pageUrl, origin) {
   const u = encodeURIComponent(pageUrl), r = encodeURIComponent(origin);
   return { phantom: `https://phantom.com/ul/browse/${u}?ref=${r}`, solflare: `https://solflare.com/ul/v1/browse/${u}?ref=${r}` };
 }
+
+/** The agent's open orders: ids the guard placed that are still open on Velocity. The owner's own orders are never included. */
+export function agentOrderIds(guard, user) {
+  const placed = new Set((guard?.placedOrderIds ?? []).map(Number).filter(Boolean));
+  return (user?.orders ?? []).map((o) => Number(o.orderId)).filter((id) => placed.has(id));
+}

@@ -53,10 +53,11 @@ the agent meant a command line. Now the owner's phone hears about it and one tap
   the terminal. `--state` keeps the last read, so a restart still reports what happened while it was down.
 - Every alert has a **Pause agent** button: [`stop.html`](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg)
   (and **Open in Phantom**, the same page inside Phantom's own browser on a phone). The owner wallet signs one
-  transaction that pauses the agent and cancels its resting orders. Any other wallet gets no button.
+  transaction that pauses the agent and cancels the orders the agent placed through the guard (the owner's own orders
+  are left alone). Any other wallet gets no button.
 - Proven: on devnet, the owner pauses (alert), the agent's next order is refused on chain as paused (alert), the owner
   resumes (alert) (`notes/watch-e2e-devnet.txt`, each with its transaction); in a browser with a test wallet, one tap
-  paused the agent and cancelled its 3 resting orders (`notes/stop-page-e2e.txt`); CI runs both checks' unit tests and the
+  paused the agent and cancelled its 3 resting orders while the owner's own order stayed open (`notes/stop-page-e2e.txt`); CI runs both checks' unit tests and the
   watcher end to end on a local validator.
 - Already there before this week: the `set_paused` instruction itself and the dashboard.
 - Limits: an alert arrives within the polling interval (10 s by default) plus the push service's delivery. The watcher has
