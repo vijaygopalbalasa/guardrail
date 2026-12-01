@@ -1,4 +1,4 @@
-stop page e2e, local validator, 2026-12-01T14:57:51Z (node client/test/stop-page.e2e.mjs after scripts/local-validator.sh start, node demo/setup.mjs, node demo/agent.mjs runaway)
+stop page e2e, local validator, 2026-12-01T14:59:58Z (node client/test/stop-page.e2e.mjs after scripts/local-validator.sh start, node demo/setup.mjs, node demo/agent.mjs runaway). Also checked: Velocity cancel_orders_by_ids with an id that is not open succeeds (ignored), so a stale list cannot make the pause fail.
 ok  demo guard trading; the agent has 3 resting orders, the owner 1 of their own
 ok  another wallet gets no pause button and a plain reason
 page button: Pause agent and cancel its 3 open orders

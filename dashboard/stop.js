@@ -144,27 +144,49 @@ async function ownerIxs(paused, cancel) {
   return ixs;
 }
 
+/** Signs (one wallet approval) and sends one owner transaction; waits for devnet confirmation. Returns the signature. */
+async function sendOwnerTx(ixs) {
+  const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
+  const unsigned = unsignedTransaction(state.owner, ixs, value.blockhash);
+  const chain = state.wallet.chains.includes("solana:devnet") ? "solana:devnet" : undefined;
+  const [out] = await state.wallet.features["solana:signTransaction"].signTransaction({ account: state.account, transaction: unsigned, ...(chain ? { chain } : {}) });
+  const sig = await rpc("sendTransaction", [toB64(out.signedTransaction), { encoding: "base64", preflightCommitment: "confirmed" }]);
+  say("Sent. Waiting for devnet to confirm...");
+  for (let i = 0; i < 60; i++) {
+    const st = (await rpc("getSignatureStatuses", [[sig]])).value[0];
+    if (st?.err) throw Object.assign(new Error(`failed on chain: ${JSON.stringify(st.err)}`), { onChain: true });
+    if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) return sig;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error(`not confirmed after 90 s (${firstSignature(out.signedTransaction)})`);
+}
+
+const declined = (e) => /reject|declin|cancel/i.test(e.message) && !e.onChain && !/custom program error|failed on chain/i.test(e.message);
+const noFee = (e) => /insufficient|0x1\b/.test(e.message);
+const txLink = (sig) => el("a", { href: `https://explorer.solana.com/tx/${sig}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer" }, "See the transaction");
+
 async function setPaused(paused, cancel) {
   state.busy = true; renderAction();
   try {
+    await readGuard(); // the latest orders, right before building the transaction
     say("Sign in your wallet...");
-    const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
-    const unsigned = unsignedTransaction(state.owner, await ownerIxs(paused, cancel), value.blockhash);
-    const chain = state.wallet.chains.includes("solana:devnet") ? "solana:devnet" : undefined;
-    const [out] = await state.wallet.features["solana:signTransaction"].signTransaction({ account: state.account, transaction: unsigned, ...(chain ? { chain } : {}) });
-    const sig = await rpc("sendTransaction", [toB64(out.signedTransaction), { encoding: "base64", preflightCommitment: "confirmed" }]);
-    say("Sent. Waiting for devnet to confirm...");
-    for (let i = 0; i < 60; i++) {
-      const s = (await rpc("getSignatureStatuses", [[sig]])).value[0];
-      if (s?.err) throw new Error(`failed on chain: ${JSON.stringify(s.err)}`);
-      if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) break;
-      if (i === 59) throw new Error(`not confirmed after 90 s (${firstSignature(out.signedTransaction)})`);
-      await new Promise((r) => setTimeout(r, 1500));
+    let sig, note;
+    try {
+      sig = await sendOwnerTx(await ownerIxs(paused, cancel));
+      note = paused ? (cancel ? "Paused, the agent's open orders cancelled. " : "Paused. ") : "Resumed. ";
+    } catch (e) {
+      // A stop button must not fail open: if the combined pause + cancel failed (an order filled or vanished in
+      // between, say), pause on its own at once, then offer the cancel again.
+      if (!(paused && cancel) || declined(e) || noFee(e)) throw e;
+      say("The cancel part failed; pausing on its own. Approve once more in your wallet...");
+      sig = await sendOwnerTx(await ownerIxs(true, false));
+      note = "Paused (the cancel failed; any orders still open are listed above). ";
     }
     await readGuard();
-    $("status").replaceChildren(paused ? (cancel ? "Paused, the agent's open orders cancelled. " : "Paused. ") : "Resumed. ", el("a", { href: `https://explorer.solana.com/tx/${sig}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer" }, "See the transaction"));
+    const left = agentOrderIds(state.guard, state.user).length;
+    $("status").replaceChildren(note, left && paused ? `${left} agent order${left === 1 ? " is" : "s are"} still open: cancel ${left === 1 ? "it" : "them"} below. ` : "", txLink(sig));
   } catch (e) {
-    say(/reject|declin|cancel/i.test(e.message) ? "You declined in the wallet. Nothing was sent." : /insufficient|0x1\b/.test(e.message) ? "The owner wallet needs a little devnet SOL for the fee (faucet.solana.com)." : e.message);
+    say(declined(e) ? "You declined in the wallet. Nothing was sent." : noFee(e) ? "The owner wallet needs a little devnet SOL for the fee (faucet.solana.com)." : e.message);
   } finally { state.busy = false; renderAction(); }
 }
 
