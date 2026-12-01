@@ -40,7 +40,7 @@ const r = await client.setPaused(owner, false);
 log(`owner resumed: tx ${r.signature}`);
 s = await settle(s);
 
-const out = fileURLToPath(new URL("../notes/watch-e2e-devnet.txt", import.meta.url));
-writeFileSync(out, `Guardrail Watch end to end on devnet (${new Date().toISOString()}), guard ${guardAddr}\n\n${lines.join("\n")}\n`);
+const out = fileURLToPath(new URL(RPC === "https://api.devnet.solana.com" ? "../notes/watch-e2e-devnet.txt" : "../out/watch-e2e-local.txt", import.meta.url));
+writeFileSync(out, `Guardrail Watch end to end on ${RPC === "https://api.devnet.solana.com" ? "devnet" : RPC} (${new Date().toISOString()}), guard ${guardAddr}\n\n${lines.join("\n")}\n`);
 log(`written ${out}`);
 if (v.accepted) process.exit(2);
