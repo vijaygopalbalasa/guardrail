@@ -12,8 +12,15 @@ test("not connected: connect first (with or without a wallet found)", () => {
 });
 
 test("owner connected: one button, Pause when trading, Resume when paused", () => {
-  assert.deepEqual(stopPlan({ guard: g(false), connected: OWNER }), { kind: "act", paused: true, label: "Pause agent" });
-  assert.deepEqual(stopPlan({ guard: g(true), connected: OWNER }), { kind: "act", paused: false, label: "Resume agent" });
+  assert.deepEqual(stopPlan({ guard: g(false), connected: OWNER, openOrders: 0 }), { kind: "act", paused: true, cancel: false, label: "Pause agent" });
+  assert.deepEqual(stopPlan({ guard: g(true), connected: OWNER, openOrders: 0 }), { kind: "act", paused: false, cancel: false, label: "Resume agent" });
+});
+
+test("owner connected, agent orders resting: one button pauses AND cancels them, in one signature", () => {
+  assert.deepEqual(stopPlan({ guard: g(false), connected: OWNER, openOrders: 3 }), { kind: "act", paused: true, cancel: true, label: "Pause agent and cancel its 3 open orders" });
+  assert.deepEqual(stopPlan({ guard: g(false), connected: OWNER, openOrders: 1 }).label, "Pause agent and cancel its 1 open order");
+  // Already paused but orders still rest (paused elsewhere without cancelling): offer the cancel, keep it paused.
+  assert.deepEqual(stopPlan({ guard: g(true), connected: OWNER, openOrders: 2 }), { kind: "act", paused: true, cancel: true, label: "Cancel its 2 open orders (stays paused)", alt: { paused: false, label: "Resume agent" } });
 });
 
 test("another wallet connected: no button (the program would refuse it anyway)", () => {

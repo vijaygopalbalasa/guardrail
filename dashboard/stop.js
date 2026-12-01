@@ -1,11 +1,11 @@
 // One-tap pause/resume for a guard's owner, opened from a Guardrail Watch alert on a phone.
 // Reads the guard on devnet, connects a Wallet Standard wallet (Phantom, Solflare, Backpack, including their in-app
 // browsers), checks it is the guard's owner, and sends set_paused. Rendering uses DOM APIs and textContent only.
-import { checkedGuard, REASONS } from "./guard-view.js?v=36";
+import { checkedGuard, checkedVelocityUser, REASONS } from "./guard-view.js?v=36";
 import { measure } from "./render.js?v=36";
 import { themeToggle } from "./theme.js?v=4";
-import { parseKey, setupRpc, setPausedIx, unsignedTransaction, firstSignature } from "./setup-tx.js?v=37";
-import { stopPlan, walletDeepLinks } from "./stop-logic.js?v=1";
+import { parseKey, setupRpc, setPausedIx, cancelAllOrdersIx, addressesFor, activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature } from "./setup-tx.js?v=38";
+import { stopPlan, walletDeepLinks } from "./stop-logic.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 themeToggle($("theme"));
@@ -13,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const RPC = setupRpc(params.get("rpc"));
 const GUARD = params.get("guard");
 const CLUSTER_Q = RPC === "https://api.devnet.solana.com" ? "?cluster=devnet" : `?cluster=custom&customUrl=${encodeURIComponent(RPC ?? "")}`;
-const state = { guard: null, wallet: null, account: null, owner: null, busy: false };
+const state = { guard: null, user: null, userU8: null, wallet: null, account: null, owner: null, busy: false };
 
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -37,9 +37,15 @@ async function rpc(method, p) {
   }
 }
 
+async function info(address) {
+  const r = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
+  return r.value ? { owner: r.value.owner, data: fromB64(r.value.data[0]) } : null;
+}
 async function readGuard() {
-  const r = await rpc("getAccountInfo", [GUARD, { encoding: "base64", commitment: "confirmed" }]);
-  state.guard = checkedGuard(r.value ? { owner: r.value.owner, data: fromB64(r.value.data[0]) } : null);
+  state.guard = checkedGuard(await info(GUARD));
+  const u = await info(state.guard.velocityUser);
+  state.user = checkedVelocityUser(u);
+  state.userU8 = u?.data ?? null;
   render();
 }
 
@@ -56,6 +62,7 @@ function render() {
     ["Owner", g.owner],
     ["Orders accepted", String(g.acceptedCount)],
     ["Orders refused", String(refusedTotal)],
+    ["Open orders on Velocity", String(state.user?.orders.length ?? 0)],
     ["Last refusal", Number(lr.rule) ? measure(Number(lr.rule), lr.value, lr.cap, Number(lr.reason)) || REASONS[Number(lr.reason)] || "" : "none"],
   ];
   $("facts").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
@@ -63,7 +70,7 @@ function render() {
 }
 
 function renderAction() {
-  const plan = stopPlan({ guard: state.guard, connected: state.owner, walletsFound: wallets.length, busy: state.busy });
+  const plan = stopPlan({ guard: state.guard, connected: state.owner, openOrders: state.user?.orders.length ?? 0 });
   const box = $("wallets");
   if (plan.kind === "connect") {
     box.replaceChildren(...(wallets.length < 2 ? [wallets[0] ?? null] : wallets).map((w) => {
@@ -77,8 +84,15 @@ function renderAction() {
   } else if (plan.kind === "act") {
     const b = el("button", { className: "button big", type: "button" }, plan.label);
     b.disabled = state.busy;
-    b.addEventListener("click", () => setPaused(plan.paused));
-    box.replaceChildren(b);
+    b.addEventListener("click", () => setPaused(plan.paused, plan.cancel));
+    const kids = [b];
+    if (plan.alt) {
+      const r = el("button", { className: "button", type: "button" }, plan.alt.label);
+      r.disabled = state.busy;
+      r.addEventListener("click", () => setPaused(plan.alt.paused, false));
+      kids.push(r);
+    }
+    box.replaceChildren(...kids);
   } else box.replaceChildren();
 }
 
@@ -117,12 +131,23 @@ async function connect(w) {
   } catch (e) { say(/reject|declin|cancel/i.test(e.message) ? "You declined in the wallet." : e.message); }
 }
 
-async function setPaused(paused) {
+/** set_paused, plus (when asked) Velocity's cancel_orders for every open order, in one owner transaction. */
+async function ownerIxs(paused, cancel) {
+  const ixs = [setPausedIx(state.owner, GUARD, paused)];
+  if (!cancel) return ixs;
+  const a = await addressesFor(state.owner);
+  if (a.velocityUser !== state.guard.velocityUser) throw new Error("this guard's Velocity account is not the owner's main account; cancel the orders in Velocity directly");
+  const perps = await Promise.all(activeMarkets(state.userU8, 0).map(async (i) => { const ad = await perpMarketAddress(i); return { address: ad, data: (await info(ad)).data }; }));
+  ixs.push(cancelAllOrdersIx(state.owner, a, pricingAccounts(a.spot0, (await info(a.spot0)).data, perps)));
+  return ixs;
+}
+
+async function setPaused(paused, cancel) {
   state.busy = true; renderAction();
   try {
     say("Sign in your wallet...");
     const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
-    const unsigned = unsignedTransaction(state.owner, [setPausedIx(state.owner, GUARD, paused)], value.blockhash);
+    const unsigned = unsignedTransaction(state.owner, await ownerIxs(paused, cancel), value.blockhash);
     const chain = state.wallet.chains.includes("solana:devnet") ? "solana:devnet" : undefined;
     const [out] = await state.wallet.features["solana:signTransaction"].signTransaction({ account: state.account, transaction: unsigned, ...(chain ? { chain } : {}) });
     const sig = await rpc("sendTransaction", [toB64(out.signedTransaction), { encoding: "base64", preflightCommitment: "confirmed" }]);
@@ -135,7 +160,7 @@ async function setPaused(paused) {
       await new Promise((r) => setTimeout(r, 1500));
     }
     await readGuard();
-    $("status").replaceChildren(paused ? "Paused. " : "Resumed. ", el("a", { href: `https://explorer.solana.com/tx/${sig}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer" }, "See the transaction"));
+    $("status").replaceChildren(paused ? (cancel ? "Paused, open orders cancelled. " : "Paused. ") : "Resumed. ", el("a", { href: `https://explorer.solana.com/tx/${sig}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer" }, "See the transaction"));
   } catch (e) {
     say(/reject|declin|cancel/i.test(e.message) ? "You declined in the wallet. Nothing was sent." : /insufficient|0x1\b/.test(e.message) ? "The owner wallet needs a little devnet SOL for the fee (faucet.solana.com)." : e.message);
   } finally { state.busy = false; renderAction(); }

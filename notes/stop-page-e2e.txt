@@ -1,0 +1,11 @@
+stop page e2e, local validator, 2026-12-01T14:31:42Z (node client/test/stop-page.e2e.mjs)
+file:///Users/vijaygopalb/Judge%20Protocol/solana/guardrail/client/test/stop-page.e2e.mjs:13
+const check = (ok, what) => { if (!ok) throw new Error(`FAILED: ${what}`); console.log(`ok  ${what}`); };
+                                             ^
+
+Error: FAILED: demo guard trading with 0 resting orders
+    at check (file:///Users/vijaygopalb/Judge%20Protocol/solana/guardrail/client/test/stop-page.e2e.mjs:13:46)
+    at file:///Users/vijaygopalb/Judge%20Protocol/solana/guardrail/client/test/stop-page.e2e.mjs:22:1
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v24.22.2

@@ -222,12 +222,18 @@ export function pricingAccounts(spot0, spot0U8, perps) {
   return [...oracles.map((k) => meta(k, false, false)), meta(spot0, false, true), ...perps.map((p) => meta(p.address, false, true))];
 }
 
-/** The owner's checkpoint: marks today's baseline for the daily loss brake at the equity now. */
 /** Owner-only pause (true) or resume (false) of the guard: new orders are refused while paused; exits and cancels pass. */
 export function setPausedIx(owner, guard, paused) {
   return { programId: GUARD_PROGRAM_ID, keys: [meta(owner, true, false), meta(guard, false, true)], data: Uint8Array.of(...tag("set_paused"), paused ? 1 : 0) };
 }
 
+/** Velocity's own cancel_orders with every filter empty: the owner (the account's authority) cancels all its open orders. */
+/** `remaining` = pricingAccounts(...) for the markets with orders (Velocity loads each market and its oracle). */
+export function cancelAllOrdersIx(owner, a, remaining) {
+  return { programId: VELOCITY_PROGRAM_ID, keys: [meta(a.state, false, false), meta(a.velocityUser, false, true), meta(owner, true, false), ...remaining], data: Uint8Array.of(238, 225, 95, 158, 227, 103, 8, 194, 0, 0, 0) };
+}
+
+/** The owner's checkpoint: marks today's baseline for the daily loss brake at the equity now. */
 export function checkpointIx(owner, a, remaining) {
   return { programId: GUARD_PROGRAM_ID, keys: [meta(owner, true, false), meta(a.guard, false, true), meta(a.velocityUser, false, false), ...remaining], data: tag("checkpoint") };
 }
