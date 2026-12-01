@@ -3,6 +3,7 @@
 // The wallet signs; this page sends through the allowlisted devnet RPC. Rendering uses DOM APIs only.
 import { b58encode, checkedGuard, REASONS, GUARD_PROGRAM_ID } from "./guard-view.js?v=36";
 import { themeToggle } from "./theme.js?v=4";
+import { newTopic, alertsSetup } from "./stop-logic.js?v=5";
 import {
   PRESETS, addressesFor, checkPlain, toLimits, dailyLossUnits, velocitySetupIxs, guardSetupIxs, checkpointIx,
   activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature, newAgentKey, mcpConfig,
@@ -348,6 +349,25 @@ function copyButton(getText) {
   return b;
 }
 
+/** Phone alerts: a per-guard ntfy topic (kept in this browser), the watcher command, and the one-tap stop page. */
+function alertsBlock(guard) {
+  let topic = null;
+  try { topic = localStorage.getItem(`gr-topic-${guard}`); } catch { /* storage blocked */ }
+  if (!topic || !/^gr-[A-Za-z0-9]{20}$/.test(topic)) { topic = newTopic(); try { localStorage.setItem(`gr-topic-${guard}`, topic); } catch { /* fine */ } }
+  const a = alertsSetup({ guard, topic, site: location.origin });
+  return [
+    el("h3", {}, "Get an alert on your phone, and stop the agent in one tap"),
+    el("p", { className: "note" }, "1. Install the free ntfy app (Android or iOS) and subscribe to your topic: ",
+      el("a", { href: a.subscribeUrl, target: "_blank", rel: "noopener noreferrer" }, topic),
+      ". Anyone who knows a topic can read it, so keep this one to yourself."),
+    el("p", { className: "note" }, "2. Next to your agent, run the watcher from the repo (no install needed, Node 20+). It reads only public chain data and alerts you when the agent is refused, nears today's cap, or the guard changes:"),
+    el("div", { className: "code-head" }, el("span", { className: "field-name" }, "Watcher"), copyButton(() => a.command)),
+    el("pre", { className: "code" }, a.command),
+    el("p", { className: "note" }, "3. Each alert has a Pause agent button. It opens your stop page, where your wallet signs once to pause the agent and cancel the orders it placed. Bookmark it too: ",
+      el("a", { href: a.stopUrl }, "your stop page"), ". Trust only buttons that open this site."),
+  ];
+}
+
 async function renderDone(g) {
   const agentFile = state.createdHere ? state.agentFile : "agent.json";
   const cfg = mcpConfig({ rpc: RPC, owner: state.owner, agentFile });
@@ -379,6 +399,7 @@ async function renderDone(g) {
       : `The brake (${loss} a day) is marked each UTC day by the keeper above (scripts/keeper.mjs). As the owner you can also restart the count from your equity now at any time.`),
     loss ? markBtn : null,
     markStatus,
+    ...alertsBlock(state.addrs.guard),
   ].filter((c) => c !== null && c !== undefined));
 }
 

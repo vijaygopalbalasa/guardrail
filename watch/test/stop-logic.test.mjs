@@ -1,7 +1,7 @@
 // The stop page's decisions, without a browser: what the owner sees and can press.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stopPlan, walletDeepLinks, agentOrderIds } from "../../dashboard/stop-logic.js";
+import { stopPlan, walletDeepLinks, agentOrderIds, newTopic, alertsSetup } from "../../dashboard/stop-logic.js";
 
 const OWNER = "Own11111111111111111111111111111111111111111";
 const g = (paused) => ({ owner: OWNER, paused });
@@ -44,4 +44,15 @@ test("only the agent's orders are cancelled: open orders the guard placed, never
   assert.deepEqual(agentOrderIds(guard, user), [11, 12]);
   assert.deepEqual(agentOrderIds(guard, { orders: [{ orderId: 77 }] }), []);
   assert.deepEqual(agentOrderIds(guard, null), []);
+});
+
+test("setup page alerts step: a long random topic, the exact watcher command, and the stop link for this guard", () => {
+  const G = "HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg";
+  const t1 = newTopic(), t2 = newTopic();
+  assert.match(t1, /^gr-[A-Za-z0-9]{20}$/);
+  assert.notEqual(t1, t2);
+  const s = alertsSetup({ guard: G, topic: t1, site: "https://guardrail-perps.vercel.app" });
+  assert.equal(s.command, `node watch/watch.mjs --guard ${G} --notify ntfy:${t1} --state watch-state.json`);
+  assert.equal(s.subscribeUrl, `https://ntfy.sh/${t1}`);
+  assert.equal(s.stopUrl, `https://guardrail-perps.vercel.app/stop.html?guard=${G}`);
 });

@@ -5,7 +5,7 @@ import { checkedGuard, checkedVelocityUser, REASONS } from "./guard-view.js?v=36
 import { measure } from "./render.js?v=36";
 import { themeToggle } from "./theme.js?v=4";
 import { parseKey, setupRpc, setPausedIx, cancelOrdersByIdsIx, addressesFor, activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature } from "./setup-tx.js?v=39";
-import { stopPlan, walletDeepLinks, agentOrderIds } from "./stop-logic.js?v=4";
+import { stopPlan, walletDeepLinks, agentOrderIds } from "./stop-logic.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 themeToggle($("theme"));

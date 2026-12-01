@@ -85,6 +85,10 @@ try {
   check(g.dailyLoss?.max === dailyLossUnits(plain), "the daily loss cap is 25 dUSDT");
   check(await conn.getBalance(agent.publicKey) === 20_000_000, "the agent got 0.02 SOL for fees");
   check(cfg.mcpServers.guardrail.env.GUARDRAIL_OWNER === owner.publicKey.toBase58() && cfg.mcpServers.guardrail.env.GUARDRAIL_RPC_URL === RPC, "the MCP config names this owner and devnet");
+  const watchCmd = (await page.$$eval("#done pre", (ps) => ps.map((p) => p.textContent)))[1] ?? "";
+  const gAddr = (await page.textContent("#done dl")).match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
+  check(new RegExp(`^node watch/watch\\.mjs --guard [1-9A-HJ-NP-Za-km-z]{32,44} --notify ntfy:gr-[A-Za-z0-9]{20} --state watch-state\\.json$`).test(watchCmd), `alerts step shows the watcher command (${watchCmd.slice(0, 60)}...)`);
+  check(await page.$("#done a[href*='stop.html?guard=']") !== null, "alerts step links this guard's stop page");
   check(dash.includes(`guard=${guard.toBase58()}`), "the dashboard link opens this guard");
 
   // The downloaded key trades through the guard.

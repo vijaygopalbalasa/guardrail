@@ -27,3 +27,21 @@ export function agentOrderIds(guard, user) {
   const placed = new Set((guard?.placedOrderIds ?? []).map(Number).filter(Boolean));
   return (user?.orders ?? []).map((o) => Number(o.orderId)).filter((id) => placed.has(id));
 }
+
+/** A hard-to-guess ntfy topic (anyone who knows a topic can read and post to it). */
+export function newTopic() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const r = crypto.getRandomValues(new Uint8Array(20));
+  return `gr-${[...r].map((b) => A[b % A.length]).join("")}`;
+}
+
+/** What the setup page shows for alerts: the watcher command to run next to the agent, the ntfy subscribe link, the stop page. */
+export function alertsSetup({ guard, topic, site }) {
+  const stop = new URL("/stop.html", site);
+  stop.searchParams.set("guard", guard);
+  return {
+    command: `node watch/watch.mjs --guard ${guard} --notify ntfy:${topic} --state watch-state.json`,
+    subscribeUrl: `https://ntfy.sh/${topic}`,
+    stopUrl: stop.toString(),
+  };
+}
