@@ -1,11 +1,9 @@
-stop page e2e, local validator, 2026-12-01T14:31:42Z (node client/test/stop-page.e2e.mjs)
-file:///Users/vijaygopalb/Judge%20Protocol/solana/guardrail/client/test/stop-page.e2e.mjs:13
-const check = (ok, what) => { if (!ok) throw new Error(`FAILED: ${what}`); console.log(`ok  ${what}`); };
-                                             ^
-
-Error: FAILED: demo guard trading with 0 resting orders
-    at check (file:///Users/vijaygopalb/Judge%20Protocol/solana/guardrail/client/test/stop-page.e2e.mjs:13:46)
-    at file:///Users/vijaygopalb/Judge%20Protocol/solana/guardrail/client/test/stop-page.e2e.mjs:22:1
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-
-Node.js v24.22.2
+stop page e2e, local validator, 2026-12-01T14:32:25Z (node client/test/stop-page.e2e.mjs after scripts/local-validator.sh start, node demo/setup.mjs, node demo/agent.mjs runaway)
+ok  demo guard trading with 3 resting orders
+ok  another wallet gets no pause button and a plain reason
+page button: Pause agent and cancel its 3 open orders
+page: Paused, open orders cancelled. See the transaction
+ok  on chain: paused, 3 orders cancelled (now 0)
+ok  page shows Agent PAUSED
+ok  on chain: resumed
+stop page e2e: PASS
