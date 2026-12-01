@@ -34,6 +34,6 @@ test("no guard read yet: nothing to press", () => {
 test("deep links open this exact page inside Phantom or Solflare, URL-encoded", () => {
   const page = "https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg";
   const l = walletDeepLinks(page, "https://guardrail-perps.vercel.app");
-  assert.equal(l.phantom, `https://phantom.app/ul/browse/${encodeURIComponent(page)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
+  assert.equal(l.phantom, `https://phantom.com/ul/browse/${encodeURIComponent(page)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
   assert.equal(l.solflare, `https://solflare.com/ul/v1/browse/${encodeURIComponent(page)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
 });

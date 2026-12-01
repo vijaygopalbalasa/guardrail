@@ -9,6 +9,7 @@
 // telegram reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment (never from the command line).
 import { accountInfo, checkedGuard } from "../dashboard/guard-view.js";
 import { diffGuard } from "./alerts.mjs";
+import { walletDeepLinks } from "../dashboard/stop-logic.js";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 
@@ -31,6 +32,9 @@ export function parseArgs(argv) {
   return o;
 }
 
+/** The same page opened inside Phantom's in-app browser on a phone, where the owner wallet can sign at once. */
+const inPhantom = (url) => walletDeepLinks(url, new URL(url).origin).phantom;
+
 /** A sender for the chosen channel: (alert) => Promise<void>. */
 export function makeSender(spec, env = process.env, fetchImpl = fetch) {
   if (spec === "stdout") return async (a) => { console.log(`[${new Date().toISOString()}] ${a.kind}: ${a.text}${a.action ? `\n  ${a.action.label}: ${a.action.url}` : ""}`); };
@@ -39,7 +43,7 @@ export function makeSender(spec, env = process.env, fetchImpl = fetch) {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(topic)) throw new Error("ntfy topic: 8 to 64 letters, digits, - or _ (pick a hard-to-guess one)");
     return async (a) => {
       const headers = { Title: titleOf(a), Tags: a.kind === "refused" ? "no_entry" : a.kind === "paused" ? "pause_button" : "warning" };
-      if (a.action) { headers.Click = a.action.url; headers.Actions = `view, ${a.action.label}, ${a.action.url}`; }
+      if (a.action) { headers.Click = a.action.url; headers.Actions = `view, ${a.action.label}, ${a.action.url}; view, Open in Phantom, ${inPhantom(a.action.url)}`; }
       const r = await fetchImpl(`https://ntfy.sh/${topic}`, { method: "POST", headers, body: a.text });
       if (!r.ok) throw new Error(`ntfy ${r.status}`);
     };
@@ -49,7 +53,7 @@ export function makeSender(spec, env = process.env, fetchImpl = fetch) {
     if (!token || !chat) throw new Error("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID");
     return async (a) => {
       const body = { chat_id: chat, text: `${titleOf(a)}\n${a.text}`, disable_web_page_preview: true };
-      if (a.action) body.reply_markup = { inline_keyboard: [[{ text: a.action.label, url: a.action.url }]] };
+      if (a.action) body.reply_markup = { inline_keyboard: [[{ text: a.action.label, url: a.action.url }, { text: "Open in Phantom", url: inPhantom(a.action.url) }]] };
       const r = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error(`telegram ${r.status}`);
     };

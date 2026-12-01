@@ -19,5 +19,5 @@ export function stopPlan({ guard, connected, openOrders = 0 }) {
 /** Links that open `pageUrl` inside a wallet's in-app browser on a phone (Phantom and Solflare universal links). */
 export function walletDeepLinks(pageUrl, origin) {
   const u = encodeURIComponent(pageUrl), r = encodeURIComponent(origin);
-  return { phantom: `https://phantom.app/ul/browse/${u}?ref=${r}`, solflare: `https://solflare.com/ul/v1/browse/${u}?ref=${r}` };
+  return { phantom: `https://phantom.com/ul/browse/${u}?ref=${r}`, solflare: `https://solflare.com/ul/v1/browse/${u}?ref=${r}` };
 }

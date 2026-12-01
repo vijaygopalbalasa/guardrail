@@ -21,7 +21,7 @@ test("ntfy: posts the text with a tap-to-open pause action; refuses short, guess
   await makeSender("ntfy:guardrail-demo-7f3k2", {}, f)(alert);
   assert.equal(f.calls[0].url, "https://ntfy.sh/guardrail-demo-7f3k2");
   assert.equal(f.calls[0].init.headers.Click, alert.action.url);
-  assert.equal(f.calls[0].init.headers.Actions, `view, Pause agent, ${alert.action.url}`);
+  assert.equal(f.calls[0].init.headers.Actions, `view, Pause agent, ${alert.action.url}; view, Open in Phantom, https://phantom.com/ul/browse/${encodeURIComponent(alert.action.url)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
   assert.equal(f.calls[0].init.body, alert.text);
 });
 
@@ -31,6 +31,7 @@ test("telegram: token only from the environment; message has a URL button, never
   await makeSender("telegram", { TELEGRAM_BOT_TOKEN: "123:abc", TELEGRAM_CHAT_ID: "42" }, f)(alert);
   const body = JSON.parse(f.calls[0].init.body);
   assert.deepEqual(body.reply_markup.inline_keyboard[0][0], { text: "Pause agent", url: alert.action.url });
+  assert.equal(body.reply_markup.inline_keyboard[0][1].text, "Open in Phantom");
   assert.equal(body.chat_id, "42");
   assert.ok(!f.calls[0].init.body.includes("123:abc"));
 });
