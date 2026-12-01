@@ -52,3 +52,16 @@ test("tick: first read sends nothing, a new refusal sends one alert, a failed se
   s = await tick(o, s, async (a) => sent.push(a), async () => next);
   assert.equal(sent.length, 1, "the refusal is delivered on the retry, not lost");
 });
+
+test("state file: a restart compares against the last saved read, so refusals while it was down are still reported", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { saveState, loadState } = await import("../watch.mjs");
+  const file = join(mkdtempSync(join(tmpdir(), "gw-")), "state.json");
+  const g = { owner: "o", agent: "a", paused: false, day: 1n, dayNotional: 5n, acceptedCount: 2n, limits: { maxOrderBase: 1n, markets: [{ marketIndex: 0, maxExposureBase: 3n }] }, refused: { G1: 4n }, lastRefusal: { rule: 1, reason: 6000, value: 9n, cap: 1n, slot: 7n } };
+  saveState(file, G, g);
+  assert.deepEqual(loadState(file, G), g, "bigints survive the round trip");
+  assert.equal(loadState(file, "Other1111111111111111111111111111111111111111"), null, "a state file for another guard is ignored");
+  assert.equal(loadState(join(tmpdir(), "does-not-exist-gw.json"), G), null);
+});

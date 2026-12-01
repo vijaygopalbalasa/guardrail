@@ -4,14 +4,16 @@
 //
 //   node watch/watch.mjs --guard <GUARD_ADDRESS> [--rpc https://api.devnet.solana.com] [--every 10]
 //        [--notify stdout | ntfy:<topic> | telegram | webhook:<https url>] [--site https://guardrail-perps.vercel.app]
+//        [--state watch-state.json]   (remember the last read across restarts)
 //
 // telegram reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment (never from the command line).
 import { accountInfo, checkedGuard } from "../dashboard/guard-view.js";
 import { diffGuard } from "./alerts.mjs";
 import { pathToFileURL } from "node:url";
+import { readFileSync, writeFileSync, renameSync } from "node:fs";
 
 export function parseArgs(argv) {
-  const o = { rpc: "https://api.devnet.solana.com", every: 10, notify: "stdout", site: "https://guardrail-perps.vercel.app", once: false };
+  const o = { rpc: "https://api.devnet.solana.com", every: 10, notify: "stdout", site: "https://guardrail-perps.vercel.app", once: false, state: null };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => { const x = argv[++i]; if (x === undefined) throw new Error(`${k} needs a value`); return x; };
@@ -21,6 +23,7 @@ export function parseArgs(argv) {
     else if (k === "--notify") o.notify = v();
     else if (k === "--site") o.site = v();
     else if (k === "--once") o.once = true;
+    else if (k === "--state") o.state = v();
     else throw new Error(`unknown option ${k}`);
   }
   if (!o.guard || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(o.guard)) throw new Error("--guard <address> is required");
@@ -68,6 +71,17 @@ export function titleOf(a) {
     reset: "Guardrail: guard account replaced?" }[a.kind] ?? "Guardrail";
 }
 
+// The last read, saved after every poll, so a restart reports what changed while the watcher was down.
+const toJson = (x) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? { $big: v.toString() } : v));
+const fromJson = (t) => JSON.parse(t, (_, v) => (v && typeof v === "object" && typeof v.$big === "string" && Object.keys(v).length === 1 ? BigInt(v.$big) : v));
+export function saveState(file, guard, g) {
+  writeFileSync(`${file}.tmp`, toJson({ guard, g }));
+  renameSync(`${file}.tmp`, file);
+}
+export function loadState(file, guard) {
+  try { const s = fromJson(readFileSync(file, "utf8")); return s.guard === guard ? s.g : null; } catch { return null; }
+}
+
 /** One poll: read, diff against the last read, send. Returns the new state. Errors reading are reported once, not per poll. */
 export async function tick(o, prev, send, read = (rpc, g) => accountInfo(rpc, g).then((i) => checkedGuard(i))) {
   const next = await read(o.rpc, o.guard);
@@ -78,13 +92,15 @@ export async function tick(o, prev, send, read = (rpc, g) => accountInfo(rpc, g)
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   const send = makeSender(o.notify);
-  let state = await tick(o, null, send);
+  const saved = o.state ? loadState(o.state, o.guard) : null;
+  let state = await tick(o, saved, send);
+  if (o.state) saveState(o.state, o.guard, state);
   console.log(`watching guard ${o.guard} on ${o.rpc} every ${o.every}s; agent ${state.paused ? "PAUSED" : "trading"}; alerts to ${o.notify.split(":")[0]}`);
   if (o.once) return;
   let failing = false;
   for (;;) {
     await new Promise((r) => setTimeout(r, o.every * 1000));
-    try { state = await tick(o, state, send); if (failing) console.log("reading again"); failing = false; }
+    try { state = await tick(o, state, send); if (o.state) saveState(o.state, o.guard, state); if (failing) console.log("reading again"); failing = false; }
     catch (e) { if (!failing) console.error(`read failed, retrying: ${e.message}`); failing = true; }
   }
 }
