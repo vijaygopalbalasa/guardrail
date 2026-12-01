@@ -17,7 +17,7 @@ export const DEFAULT_KEY = SYSTEM_PROGRAM;
 const TAG = {
   initialize_user_stats: "fef34862fb82a8d5", initialize_user: "6f11b9fa3c7a26fe", mint_to_user: "4bc22c4d0a41e855",
   deposit: "f223c68952e1f2b6", init_guard: "506c44e6fd86279b", update_user_delegate: "8bcd8d8d71245ebb",
-  set_keeper: "665e174e9ddef3d6", set_daily_loss: "dfda384aa0033223", checkpoint: "d5c813ccf08fb8fc",
+  set_keeper: "665e174e9ddef3d6", set_paused: "5b3c7dc0b0e1a6da", set_daily_loss: "dfda384aa0033223", checkpoint: "d5c813ccf08fb8fc",
 };
 const fromHex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
 const tag = (name) => fromHex(TAG[name]);
@@ -223,6 +223,11 @@ export function pricingAccounts(spot0, spot0U8, perps) {
 }
 
 /** The owner's checkpoint: marks today's baseline for the daily loss brake at the equity now. */
+/** Owner-only pause (true) or resume (false) of the guard: new orders are refused while paused; exits and cancels pass. */
+export function setPausedIx(owner, guard, paused) {
+  return { programId: GUARD_PROGRAM_ID, keys: [meta(owner, true, false), meta(guard, false, true)], data: Uint8Array.of(...tag("set_paused"), paused ? 1 : 0) };
+}
+
 export function checkpointIx(owner, a, remaining) {
   return { programId: GUARD_PROGRAM_ID, keys: [meta(owner, true, false), meta(a.guard, false, true), meta(a.velocityUser, false, false), ...remaining], data: tag("checkpoint") };
 }

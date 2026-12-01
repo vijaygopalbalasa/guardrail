@@ -161,3 +161,13 @@ test("keys and RPCs: bad text is refused; only devnet or a local validator", () 
   const cfg = JSON.parse(page.mcpConfig({ rpc: "https://api.devnet.solana.com", owner: "O", agentFile: "agent-ab.json" }));
   assert.deepEqual(Object.keys(cfg.mcpServers.guardrail.env), ["GUARDRAIL_RPC_URL", "GUARDRAIL_AGENT_KEYPAIR", "GUARDRAIL_OWNER"]);
 });
+
+test("pause and resume (stop page): the same set_paused instruction the client sends", async () => {
+  const owner = Keypair.generate();
+  const a = await page.addressesFor(owner.publicKey.toBase58());
+  for (const paused of [true, false]) {
+    const { c, seen } = recordingClient();
+    await c.setPaused(owner, paused);
+    assert.deepEqual([page.setPausedIx(owner.publicKey.toBase58(), a.guard, paused)].map(norm), seen.map(norm));
+  }
+});
