@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// Guardrail Watch: reads a guard on chain every few seconds and tells the owner's phone when the agent is refused,
+// nears a cap, or the guard changes, with a one-tap link to pause the agent. Reads only public chain data; holds no keys.
+//
+//   node watch/watch.mjs --guard <GUARD_ADDRESS> [--rpc https://api.devnet.solana.com] [--every 10]
+//        [--notify stdout | ntfy:<topic> | telegram | webhook:<https url>] [--site https://guardrail-perps.vercel.app]
+//
+// telegram reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment (never from the command line).
+import { accountInfo, checkedGuard } from "../dashboard/guard-view.js";
+import { diffGuard } from "./alerts.mjs";
+import { pathToFileURL } from "node:url";
+
+export function parseArgs(argv) {
+  const o = { rpc: "https://api.devnet.solana.com", every: 10, notify: "stdout", site: "https://guardrail-perps.vercel.app", once: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    const v = () => { const x = argv[++i]; if (x === undefined) throw new Error(`${k} needs a value`); return x; };
+    if (k === "--guard") o.guard = v();
+    else if (k === "--rpc") o.rpc = v();
+    else if (k === "--every") o.every = Number(v());
+    else if (k === "--notify") o.notify = v();
+    else if (k === "--site") o.site = v();
+    else if (k === "--once") o.once = true;
+    else throw new Error(`unknown option ${k}`);
+  }
+  if (!o.guard || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(o.guard)) throw new Error("--guard <address> is required");
+  if (!(o.every >= 2)) throw new Error("--every must be at least 2 seconds (public RPCs rate-limit)");
+  return o;
+}
+
+/** A sender for the chosen channel: (alert) => Promise<void>. */
+export function makeSender(spec, env = process.env, fetchImpl = fetch) {
+  if (spec === "stdout") return async (a) => { console.log(`[${new Date().toISOString()}] ${a.kind}: ${a.text}${a.action ? `\n  ${a.action.label}: ${a.action.url}` : ""}`); };
+  if (spec.startsWith("ntfy:")) {
+    const topic = spec.slice(5);
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(topic)) throw new Error("ntfy topic: 8 to 64 letters, digits, - or _ (pick a hard-to-guess one)");
+    return async (a) => {
+      const headers = { Title: titleOf(a), Tags: a.kind === "refused" ? "no_entry" : a.kind === "paused" ? "pause_button" : "warning" };
+      if (a.action) { headers.Click = a.action.url; headers.Actions = `view, ${a.action.label}, ${a.action.url}`; }
+      const r = await fetchImpl(`https://ntfy.sh/${topic}`, { method: "POST", headers, body: a.text });
+      if (!r.ok) throw new Error(`ntfy ${r.status}`);
+    };
+  }
+  if (spec === "telegram") {
+    const token = env.TELEGRAM_BOT_TOKEN, chat = env.TELEGRAM_CHAT_ID;
+    if (!token || !chat) throw new Error("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID");
+    return async (a) => {
+      const body = { chat_id: chat, text: `${titleOf(a)}\n${a.text}`, disable_web_page_preview: true };
+      if (a.action) body.reply_markup = { inline_keyboard: [[{ text: a.action.label, url: a.action.url }]] };
+      const r = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(`telegram ${r.status}`);
+    };
+  }
+  if (spec.startsWith("webhook:")) {
+    const url = new URL(spec.slice(8));
+    if (url.protocol !== "https:") throw new Error("webhook must be https");
+    return async (a) => {
+      const r = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) });
+      if (!r.ok) throw new Error(`webhook ${r.status}`);
+    };
+  }
+  throw new Error(`unknown --notify ${spec}`);
+}
+
+export function titleOf(a) {
+  return { refused: `Guardrail refused your agent (${a.rule})`, "near-cap": "Guardrail: agent near today's cap", paused: "Guardrail: agent paused",
+    resumed: "Guardrail: agent resumed", "agent-changed": "Guardrail: agent key changed", "limits-changed": "Guardrail: limits changed",
+    reset: "Guardrail: guard account replaced?" }[a.kind] ?? "Guardrail";
+}
+
+/** One poll: read, diff against the last read, send. Returns the new state. Errors reading are reported once, not per poll. */
+export async function tick(o, prev, send, read = (rpc, g) => accountInfo(rpc, g).then((i) => checkedGuard(i))) {
+  const next = await read(o.rpc, o.guard);
+  for (const a of diffGuard(prev, next, { guard: o.guard, base: o.site })) await send(a);
+  return next;
+}
+
+async function main() {
+  const o = parseArgs(process.argv.slice(2));
+  const send = makeSender(o.notify);
+  let state = await tick(o, null, send);
+  console.log(`watching guard ${o.guard} on ${o.rpc} every ${o.every}s; agent ${state.paused ? "PAUSED" : "trading"}; alerts to ${o.notify.split(":")[0]}`);
+  if (o.once) return;
+  let failing = false;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, o.every * 1000));
+    try { state = await tick(o, state, send); if (failing) console.log("reading again"); failing = false; }
+    catch (e) { if (!failing) console.error(`read failed, retrying: ${e.message}`); failing = true; }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error(e.message); process.exit(1); });
