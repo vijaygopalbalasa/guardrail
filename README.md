@@ -41,6 +41,33 @@ as the unguarded run did at 6.98x) is liquidation protection; Guardrail is the o
 
 Judges: a five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
 
+## New in the hackathon week (Dec 1 to 8): Guardrail Watch
+
+Until this week the guard refused orders on chain, but the owner only found out by opening the dashboard, and stopping
+the agent meant a command line. Now the owner's phone hears about it and one tap stops the agent. Everything after the tag
+`pre-hackathon-dec1` is this week's work ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)).
+
+- `watch/watch.mjs` reads the guard every 10 seconds (public chain data only, no keys) and sends an alert when the agent is
+  refused (the rule, the measured value, the cap), crosses 80% of today's notional cap, is paused or resumed, or when the
+  limits or the agent key change. Alerts go to [ntfy](https://ntfy.sh) (no account), a Telegram bot, any https webhook, or
+  the terminal. `--state` keeps the last read, so a restart still reports what happened while it was down.
+- Every alert has a **Pause agent** button: [`stop.html`](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg)
+  (and **Open in Phantom**, the same page inside Phantom's own browser on a phone). The owner wallet signs one
+  transaction that pauses the agent and cancels its resting orders. Any other wallet gets no button.
+- Proven: on devnet, the owner pauses (alert), the agent's next order is refused on chain as paused (alert), the owner
+  resumes (alert) (`notes/watch-e2e-devnet.txt`, each with its transaction); in a browser with a test wallet, one tap
+  paused the agent and cancelled its 3 resting orders (`notes/stop-page-e2e.txt`); CI runs both checks' unit tests and the
+  watcher end to end on a local validator.
+- Already there before this week: the `set_paused` instruction itself and the dashboard.
+- Limits: an alert arrives within the polling interval (10 s by default) plus the push service's delivery. The watcher has
+  to run somewhere, normally next to your agent. An ntfy topic is public to anyone who knows its name: pick a long random
+  one, and trust only buttons that open `guardrail-perps.vercel.app`.
+
+```
+node watch/watch.mjs --guard <your guard address> --notify ntfy:<long-random-topic> --state watch-state.json
+```
+Then subscribe to the same topic in the ntfy app (Android or iOS).
+
 | Try it | Command | What you see |
 |---|---|---|
 | 1. The agent's recorded devnet run (no key, no SOL, no install) | `node demo/replay-llm.mjs` | each turn: the model's own words, the order it asked for, the guard's verdict and the devnet transaction |
