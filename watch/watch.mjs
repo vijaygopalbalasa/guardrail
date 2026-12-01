@@ -99,8 +99,10 @@ async function main() {
   const saved = o.state ? loadState(o.state, o.guard) : null;
   let state = await tick(o, saved, send);
   if (o.state) saveState(o.state, o.guard, state);
-  console.log(`watching guard ${o.guard} on ${o.rpc} every ${o.every}s; agent ${state.paused ? "PAUSED" : "trading"}; alerts to ${o.notify.split(":")[0]}`);
-  if (o.once) return;
+  const refused = Object.values(state.refused).reduce((x, y) => x + Number(y), 0);
+  const summary = `agent ${state.paused ? "PAUSED" : "trading"}; ${state.acceptedCount} orders accepted, ${refused} refused on chain`;
+  if (o.once) { console.log(`guard ${o.guard} on ${o.rpc}: ${summary}`); return; }
+  console.log(`watching guard ${o.guard} on ${o.rpc} every ${o.every}s; ${summary}; alerts to ${o.notify.split(":")[0]}`);
   let failing = false;
   for (;;) {
     await new Promise((r) => setTimeout(r, o.every * 1000));
