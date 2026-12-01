@@ -1,0 +1,9 @@
+Guardrail Watch end to end on devnet (2026-12-01T14:24:18.449Z), guard HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg
+
+[2026-12-01T14:24:01.168Z] watching HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg; agent trading; refused so far 31
+[2026-12-01T14:24:02.450Z] owner paused: tx 4XYa22v87Bt329e4G9zufKJ9hnr7REovKbNscK7dYTRsATrfEpzHAZS28jufGiGnDciwkw1BrDCW1x2ZtW3wqD7T
+[2026-12-01T14:24:06.594Z] ALERT paused: The agent is paused: new orders are refused on chain. Exits and cancels still pass. | Resume agent: https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg
+[2026-12-01T14:24:08.144Z] agent order while paused: refused by G7 paused, tx FUWoxTjvLJ1Eb7bwbTSzuu6ZGtP5bdhvX7rF5mAPwVc7FFUHo6FBr5ZV9YnKT5veGkEFccoHT6bwp9tee7FfvnS
+[2026-12-01T14:24:12.289Z] ALERT refused G7: Refused an order by G7 paused: the owner paused the guard. Nothing reached Velocity. | Resume agent: https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg
+[2026-12-01T14:24:13.190Z] owner resumed: tx 2vCdWqEs7yUyhaLgGdussUUb4eqXgWbK128jYUmZUAbYuTuvaMSmQSpLJ8kMhJKZ5FXyrWMgKxqwCS429tCwPX6x
+[2026-12-01T14:24:18.449Z] ALERT resumed: The agent is trading again under your limits. | Pause agent: https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg
