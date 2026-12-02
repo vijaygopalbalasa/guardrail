@@ -80,35 +80,42 @@ export function titleOf(a) {
 // The last read, saved after every poll, so a restart reports what changed while the watcher was down.
 const toJson = (x) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? { $big: v.toString() } : v));
 const fromJson = (t) => JSON.parse(t, (_, v) => (v && typeof v === "object" && typeof v.$big === "string" && Object.keys(v).length === 1 ? BigInt(v.$big) : v));
-export function saveState(file, guard, g) {
-  writeFileSync(`${file}.tmp`, toJson({ guard, g }));
+export function saveState(file, guard, g, throttle = null) {
+  writeFileSync(`${file}.tmp`, toJson({ guard, g, throttle }));
   renameSync(`${file}.tmp`, file);
 }
-export function loadState(file, guard) {
-  try { const s = fromJson(readFileSync(file, "utf8")); return s.guard === guard ? s.g : null; } catch { return null; }
+export function loadStateFull(file, guard) {
+  try { const s = fromJson(readFileSync(file, "utf8")); return s.guard === guard ? s : null; } catch { return null; }
 }
+export function loadState(file, guard) { return loadStateFull(file, guard)?.g ?? null; }
 
 /**
  * A phone should not buzz on every refused order. The first refusal goes out at once; more within `windowMs` wait and go out
  * as one summed alert when the window has passed. Pause, resume, near-cap, limit and agent changes always go out at once.
  */
-export function makeThrottle(send, { windowMs = 60_000 } = {}) {
-  let lastSent = -Infinity;
-  let pending = [];
+export function makeThrottle(send, { windowMs = 60_000 } = {}, saved = null) {
+  let lastSent = Number.isFinite(saved?.lastSent) ? saved.lastSent : -Infinity;
+  let pending = Array.isArray(saved?.pending) ? saved.pending : [];
+  // A waiting refusal is cleared only after the push succeeded; a failed push keeps it for the next try.
   const flush = async (now) => {
     if (!pending.length || now - lastSent < windowMs) return;
     const [merged] = mergeRefusals(pending);
+    await send(merged);
     pending = [];
     lastSent = now;
-    await send(merged);
   };
   return {
+    // Non-refusal alerts go first: if one fails, the read throws and is retried, before any refusal was queued (no double count).
+    // Refusals are queued, then flushed; a failed flush keeps them queued and does not fail the read (no loss, no double count).
     async push(alerts, now = Date.now()) {
       for (const a of alerts) if (a.kind !== "refused") await send(a);
       pending.push(...alerts.filter((a) => a.kind === "refused"));
-      await flush(now);
+      try { await flush(now); this.lastError = null; } catch (e) { this.lastError = e; console.error(`alert not sent yet, kept for the next try: ${e.message}`); }
     },
+    lastError: null,
     flush,
+    /** What to keep in the state file so a restart still sends the waiting refusals. */
+    save: () => ({ pending, lastSent: Number.isFinite(lastSent) ? lastSent : null }),
     get waiting() { return pending.length; },
   };
 }
@@ -123,19 +130,30 @@ export async function tick(o, prev, send, read = (rpc, g) => accountInfo(rpc, g)
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
-  const send = makeThrottle(makeSender(o.notify), { windowMs: o.quiet * 1000 });
-  const saved = o.state ? loadState(o.state, o.guard) : null;
-  let state = await tick(o, saved, send);
-  if (o.state) saveState(o.state, o.guard, state);
+  const saved = o.state ? loadStateFull(o.state, o.guard) : null;
+  const send = makeThrottle(makeSender(o.notify), { windowMs: o.quiet * 1000 }, saved?.throttle);
+  const persist = (g) => { if (o.state) saveState(o.state, o.guard, g, send.save()); };
+  let state = saved?.g ?? null;
+  // Pending refusals are sent before exit, so a stop never swallows them.
+  const stop = async () => { try { await send.flush(Infinity); } catch (e) { console.error(`could not send the waiting alerts: ${e.message}`); } persist(state); process.exit(0); };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  state = await tick(o, state, send);
+  persist(state);
   const refused = Object.values(state.refused).reduce((x, y) => x + Number(y), 0);
   const summary = `agent ${state.paused ? "PAUSED" : "trading"}; ${state.acceptedCount} orders accepted, ${refused} refused on chain`;
-  if (o.once) { console.log(`guard ${o.guard} on ${o.rpc}: ${summary}`); return; }
+  if (o.once) { await send.flush(Infinity); console.log(`guard ${o.guard} on ${o.rpc}: ${summary}`); return; }
   console.log(`watching guard ${o.guard} on ${o.rpc} every ${o.every}s; ${summary}; alerts to ${o.notify.split(":")[0]}`);
   let failing = false;
   for (;;) {
     await new Promise((r) => setTimeout(r, o.every * 1000));
-    try { state = await tick(o, state, send); if (o.state) saveState(o.state, o.guard, state); if (failing) console.log("reading again"); failing = false; }
-    catch (e) { if (!failing) console.error(`read failed, retrying: ${e.message}`); failing = true; }
+    try { state = await tick(o, state, send); if (failing) console.log("reading again"); failing = false; }
+    catch (e) {
+      if (!failing) console.error(`read or send failed, retrying: ${e.message}`);
+      failing = true;
+      try { await send.flush(Date.now()); } catch { /* the push service is down too; kept for the next try */ }
+    }
+    persist(state);
   }
 }
 

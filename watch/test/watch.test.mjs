@@ -84,3 +84,38 @@ test("throttle: the first refusal goes out at once; more within a minute wait an
   assert.equal(sent[2].count, 5);
   assert.match(sent[2].text, /^Refused 5 orders: G1 order size x3, G6 price band x2\./);
 });
+
+test("throttle never drops a waiting refusal: a failed push keeps it for the next try; waiting alerts can be saved and restored", async () => {
+  const { makeThrottle } = await import("../watch.mjs");
+  const ref = (rule, count) => ({ kind: "refused", rule, count, text: `x ${rule}`, rules: { [rule]: { count, detail: "" } } });
+  let fail = true;
+  const sent = [];
+  const t = makeThrottle(async (a) => { if (fail) throw new Error("offline"); sent.push(a); }, { windowMs: 60_000 });
+  await t.push([ref("G1", 1)], 0);
+  assert.equal(t.waiting, 1, "kept after a failed push");
+  assert.match(t.lastError.message, /offline/, "the failed push is reported, the read does not fail (it would be retried and double counted)");
+  fail = false;
+  await t.push([], 1_000);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].count, 1);
+  await t.push([ref("G6", 2)], 2_000);
+  assert.equal(t.waiting, 1);
+  const saved = t.save();
+  const t2 = makeThrottle(async (a) => sent.push(a), { windowMs: 60_000 }, saved);
+  assert.equal(t2.waiting, 1, "restored from the state file after a restart");
+  await t2.flush(Infinity);
+  assert.equal(sent[1].count, 2);
+});
+
+test("state file keeps the waiting alerts next to the guard read", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { saveState, loadStateFull } = await import("../watch.mjs");
+  const file = join(mkdtempSync(join(tmpdir(), "gw-")), "s.json");
+  saveState(file, G, { refused: { G1: 3n } }, { pending: [{ kind: "refused", rule: "G1", count: 1 }], lastSent: 5 });
+  const s = loadStateFull(file, G);
+  assert.equal(s.g.refused.G1, 3n);
+  assert.equal(s.throttle.pending[0].count, 1);
+  assert.equal(s.throttle.lastSent, 5);
+});
