@@ -19,7 +19,8 @@ instruction; what is new is that the owner hears about it and can stop the agent
   on devnet (no key, no npm install). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app.
 - The stop page for the same guard: [stop.html](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg).
   Only the owner wallet gets a button; one signature pauses the agent and cancels the orders the agent placed (never the owner's own).
-- Receipts: `notes/watch-e2e-devnet.txt` (on devnet: pause alert, the agent's next order refused on chain as paused, alert,
+- Receipts: `notes/watch-runaway-devnet.txt` (a fresh devnet guard and the runaway agent: 31 refusals on chain, 4 phone
+  alerts, every refusal counted); `notes/watch-e2e-devnet.txt` (on devnet: pause alert, the agent's next order refused on chain as paused, alert,
   resume alert, each with its transaction); `notes/stop-page-e2e.txt` (browser with a test wallet: 3 agent orders cancelled,
   the owner's own order still open); CI step 9 runs the watcher end to end on a local validator.
 - Your own: the last step of [setup.html](https://guardrail-perps.vercel.app/setup.html) gives your guard a topic, the watcher

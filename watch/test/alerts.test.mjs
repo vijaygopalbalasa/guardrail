@@ -2,7 +2,7 @@
 // Run: node --test watch/test/alerts.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffGuard, pauseLink } from "../alerts.mjs";
+import { diffGuard, pauseLink, mergeRefusals } from "../alerts.mjs";
 
 const OWNER = "Own11111111111111111111111111111111111111111";
 const AGENT = "Agt11111111111111111111111111111111111111111";
@@ -101,4 +101,21 @@ test("pause link carries only the guard address (no keys, no owner data)", () =>
 test("high yesterday, and already over 80% today by the first read of the new day: warns (yesterday's use does not count)", () => {
   const a = diffGuard(guard({ day: 20_000n, dayNotional: 1_100_000_000n }), guard({ day: 20_001n, dayNotional: 1_000_000_000n }), ctx);
   assert.deepEqual(a.map((x) => x.kind), ["near-cap"]);
+});
+
+test("one read with refusals under several rules becomes ONE alert that names each rule with its count", () => {
+  const next = guard({ refused: { G1: 2n, G6: 3n }, lastRefusal: { rule: 6, reason: 6007, value: 241n, cap: 200n, slot: 9n } });
+  const a = mergeRefusals(diffGuard(guard(), next, ctx));
+  const r = a.filter((x) => x.kind === "refused");
+  assert.equal(r.length, 1);
+  assert.equal(r[0].count, 5);
+  assert.match(r[0].text, /^Refused 5 orders: G6 price band x3 \(last: 2\.41% from the oracle, band 2\.00%\), G1 order size x2\. Nothing reached Velocity\.$/);
+  assert.equal(r[0].action.label, "Pause agent");
+});
+
+test("merge leaves a single refusal untouched and keeps non-refusal alerts", () => {
+  const one = diffGuard(guard(), guard({ refused: { G1: 1n }, lastRefusal: { rule: 1, reason: 6000, value: 22_250_000_000n, cap: 4_000_000_000n, slot: 9n } }), ctx);
+  assert.deepEqual(mergeRefusals(one), one);
+  const mixed = [...one, { kind: "paused", text: "p" }];
+  assert.deepEqual(mergeRefusals(mixed).map((x) => x.kind), ["refused", "paused"]);
 });

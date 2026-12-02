@@ -5,16 +5,17 @@
 //   node watch/watch.mjs --guard <GUARD_ADDRESS> [--rpc https://api.devnet.solana.com] [--every 10]
 //        [--notify stdout | ntfy:<topic> | telegram | webhook:<https url>] [--site https://guardrail-perps.vercel.app]
 //        [--state watch-state.json]   (remember the last read across restarts)
+//        [--quiet 60]   (at most one refusal alert per this many seconds; the rest are summed into the next one)
 //
 // telegram reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment (never from the command line).
 import { accountInfo, checkedGuard } from "../dashboard/guard-view.js";
-import { diffGuard } from "./alerts.mjs";
+import { diffGuard, mergeRefusals } from "./alerts.mjs";
 import { walletDeepLinks } from "../dashboard/stop-logic.js";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 
 export function parseArgs(argv) {
-  const o = { rpc: "https://api.devnet.solana.com", every: 10, notify: "stdout", site: "https://guardrail-perps.vercel.app", once: false, state: null };
+  const o = { rpc: "https://api.devnet.solana.com", every: 10, notify: "stdout", site: "https://guardrail-perps.vercel.app", once: false, state: null, quiet: 60 };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => { const x = argv[++i]; if (x === undefined) throw new Error(`${k} needs a value`); return x; };
@@ -25,6 +26,7 @@ export function parseArgs(argv) {
     else if (k === "--site") o.site = v();
     else if (k === "--once") o.once = true;
     else if (k === "--state") o.state = v();
+    else if (k === "--quiet") o.quiet = Number(v());
     else throw new Error(`unknown option ${k}`);
   }
   if (!o.guard || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(o.guard)) throw new Error("--guard <address> is required");
@@ -86,16 +88,42 @@ export function loadState(file, guard) {
   try { const s = fromJson(readFileSync(file, "utf8")); return s.guard === guard ? s.g : null; } catch { return null; }
 }
 
+/**
+ * A phone should not buzz on every refused order. The first refusal goes out at once; more within `windowMs` wait and go out
+ * as one summed alert when the window has passed. Pause, resume, near-cap, limit and agent changes always go out at once.
+ */
+export function makeThrottle(send, { windowMs = 60_000 } = {}) {
+  let lastSent = -Infinity;
+  let pending = [];
+  const flush = async (now) => {
+    if (!pending.length || now - lastSent < windowMs) return;
+    const [merged] = mergeRefusals(pending);
+    pending = [];
+    lastSent = now;
+    await send(merged);
+  };
+  return {
+    async push(alerts, now = Date.now()) {
+      for (const a of alerts) if (a.kind !== "refused") await send(a);
+      pending.push(...alerts.filter((a) => a.kind === "refused"));
+      await flush(now);
+    },
+    flush,
+    get waiting() { return pending.length; },
+  };
+}
+
 /** One poll: read, diff against the last read, send. Returns the new state. Errors reading are reported once, not per poll. */
 export async function tick(o, prev, send, read = (rpc, g) => accountInfo(rpc, g).then((i) => checkedGuard(i))) {
   const next = await read(o.rpc, o.guard);
-  for (const a of diffGuard(prev, next, { guard: o.guard, base: o.site })) await send(a);
+  const alerts = mergeRefusals(diffGuard(prev, next, { guard: o.guard, base: o.site }));
+  if (send.push) await send.push(alerts); else for (const a of alerts) await send(a);
   return next;
 }
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
-  const send = makeSender(o.notify);
+  const send = makeThrottle(makeSender(o.notify), { windowMs: o.quiet * 1000 });
   const saved = o.state ? loadState(o.state, o.guard) : null;
   let state = await tick(o, saved, send);
   if (o.state) saveState(o.state, o.guard, state);

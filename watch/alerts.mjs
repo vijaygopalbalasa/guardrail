@@ -55,7 +55,7 @@ export function diffGuard(prev, next, ctx) {
     const detail = lr && num(lr.rule) === rule ? measure(rule, lr.value, lr.cap, num(lr.reason)) : "";
     const what = RULES[rule] ?? k;
     out.push({
-      kind: "refused", rule: k, count: n,
+      kind: "refused", rule: k, count: n, rules: { [k]: { count: n, detail } },
       text: `Refused ${n === 1 ? "an order" : `${n} orders`} by ${what}${detail ? `: ${detail}` : ""}. Nothing reached Velocity.`,
       action: actionFor(next.paused, ctx),
     });
@@ -76,6 +76,35 @@ export function diffGuard(prev, next, ctx) {
     if (at >= NEAR_CAP && before < NEAR_CAP && prev.day <= next.day) {
       out.push({ kind: "near-cap", text: `${usd(next.dayNotional)} of the ${usd(cap)} daily notional cap used today (${Math.round(at * 100)}%).`, action: actionFor(next.paused, ctx) });
     }
+  }
+  return out;
+}
+
+/** One line for several rules: "Refused 5 orders: G6 price band x3 (last: ...), G1 order size x2. Nothing reached Velocity." */
+export function refusalText(rules) {
+  const rows = Object.entries(rules).sort((a, b) => b[1].count - a[1].count || RULE_BY_KEY[a[0]] - RULE_BY_KEY[b[0]]);
+  const total = rows.reduce((n, [, r]) => n + r.count, 0);
+  const parts = rows.map(([k, r]) => `${RULES[RULE_BY_KEY[k]] ?? k} x${r.count}${r.detail ? ` (last: ${r.detail})` : ""}`);
+  return `Refused ${total} orders: ${parts.join(", ")}. Nothing reached Velocity.`;
+}
+
+/** Sums the refused alerts of one read (or of a waiting window) into one alert; other alerts pass through in order. */
+export function mergeRefusals(alerts) {
+  const refused = alerts.filter((a) => a.kind === "refused");
+  if (refused.length <= 1) return alerts;
+  const rules = {};
+  for (const a of refused) for (const [k, r] of Object.entries(a.rules ?? { [a.rule]: { count: a.count, detail: "" } })) {
+    const cur = rules[k] ?? { count: 0, detail: "" };
+    rules[k] = { count: cur.count + r.count, detail: r.detail || cur.detail };
+  }
+  const count = Object.values(rules).reduce((n, r) => n + r.count, 0);
+  const last = refused[refused.length - 1];
+  const merged = { kind: "refused", rule: Object.keys(rules).join("+"), count, rules, text: refusalText(rules), action: last.action };
+  const out = [];
+  let placed = false;
+  for (const a of alerts) {
+    if (a.kind !== "refused") out.push(a);
+    else if (!placed) { out.push(merged); placed = true; }
   }
   return out;
 }

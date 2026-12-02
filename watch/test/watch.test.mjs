@@ -66,3 +66,21 @@ test("state file: a restart compares against the last saved read, so refusals wh
   assert.equal(loadState(file, "Other1111111111111111111111111111111111111111"), null, "a state file for another guard is ignored");
   assert.equal(loadState(join(tmpdir(), "does-not-exist-gw.json"), G), null);
 });
+
+test("throttle: the first refusal goes out at once; more within a minute wait and go out as one summed alert; other kinds never wait", async () => {
+  const { makeThrottle } = await import("../watch.mjs");
+  const sent = [];
+  const t = makeThrottle(async (a) => sent.push(a), { windowMs: 60_000 });
+  const ref = (rule, count) => ({ kind: "refused", rule, count, text: `x ${rule}`, rules: { [rule]: { count, detail: "" } }, action: { label: "Pause agent", url: "u" } });
+  await t.push([ref("G1", 1)], 0);
+  assert.equal(sent.length, 1);
+  await t.push([ref("G6", 2)], 10_000);
+  await t.push([ref("G1", 3), { kind: "paused", text: "p" }], 20_000);
+  assert.deepEqual(sent.map((a) => a.kind), ["refused", "paused"], "paused goes out at once; refusals wait");
+  await t.push([], 59_000);
+  assert.equal(sent.length, 2);
+  await t.push([], 61_000);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].count, 5);
+  assert.match(sent[2].text, /^Refused 5 orders: G1 order size x3, G6 price band x2\./);
+});

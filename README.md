@@ -49,8 +49,9 @@ the agent meant a command line. Now the owner's phone hears about it and one tap
 
 - `watch/watch.mjs` reads the guard every 10 seconds (public chain data only, no keys) and sends an alert when the agent is
   refused (the rule, the measured value, the cap), crosses 80% of today's notional cap, is paused or resumed, or when the
-  limits or the agent key change. Alerts go to [ntfy](https://ntfy.sh) (no account), a Telegram bot, any https webhook, or
-  the terminal. `--state` keeps the last read, so a restart still reports what happened while it was down.
+  limits or the agent key change. The first refusal alerts at once; more within a minute are summed into one alert, so a
+  runaway agent does not flood the phone (on devnet: 31 refusals, 4 alerts, `notes/watch-runaway-devnet.txt`). Alerts go to
+  [ntfy](https://ntfy.sh) (no account), a Telegram bot, any https webhook, or the terminal. `--state` keeps the last read, so a restart still reports what happened while it was down.
 - Every alert has a **Pause agent** button: [`stop.html`](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg)
   (and **Open in Phantom**, the same page inside Phantom's own browser on a phone). The owner wallet signs one
   transaction that pauses the agent and cancels the orders the agent placed through the guard (the owner's own orders
