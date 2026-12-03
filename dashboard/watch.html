@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guardrail: a stop switch for AI agents that trade perps</title>
+<meta name="description" content="Your AI agent trades your Solana perps account. When it reaches past your limits, the chain refuses the order, your phone buzzes, and one tap in Phantom stops the agent.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%222%22 y=%222%22 width=%2212%22 height=%2212%22 rx=%223%22 fill=%22%235a9bfc%22/%3E%3Crect x=%222%22 y=%226%22 width=%2212%22 height=%222%22 fill=%22%230a0d14%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Onest:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./watch.css?v=1">
+</head>
+<body>
+
+<header class="hero" id="top">
+  <figure class="hero-photo">
+    <img src="./img/night-ridge.jpg" width="2400" height="1400" alt="Night sky over a dark mountain ridge, one peak still lit">
+  </figure>
+  <nav class="nav" aria-label="Page">
+    <a href="#try">Try an order</a>
+    <a href="#how">How it works</a>
+    <a href="./setup.html">Set up</a>
+    <a href="https://github.com/vijaygopalbalasa/guardrail">Code</a>
+  </nav>
+  <div class="hero-band">
+    <div class="hero-row">
+      <p class="hero-line">Your AI agent trades your perps account while you sleep. When it reaches past your limits, the chain says no, your phone buzzes, and one tap stops it.</p>
+      <a class="btn" href="./stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg">Open the stop switch</a>
+    </div>
+    <h1 class="name" id="name">Guardrail</h1>
+  </div>
+</header>
+
+<main>
+  <section class="try" id="try" aria-labelledby="try-label">
+    <h2 class="sr" id="try-label">Try an order against a live guard</h2>
+    <label class="try-input" data-ui>
+      <span class="sr">An order your agent might send</span>
+      <input id="order" type="text" value="buy 16 SOL at 91" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="text">
+    </label>
+    <div class="answer" data-ui aria-live="polite">
+      <p class="verdict" id="verdict">Refused on chain by G1: 16 SOL in one order, limit 4 SOL. Nothing reaches Velocity.</p>
+      <div class="push" id="push">
+        <span class="push-app">ntfy</span>
+        <span class="push-title" id="push-title">Guardrail refused your agent (G1)</span>
+        <span class="push-actions"><span class="push-btn">Pause agent</span><span class="push-btn">Open in Phantom</span></span>
+      </div>
+      <p class="answer-note" id="answer-note">Checked in your browser against the limits of the demo guard on Solana devnet, read live. The verdict that counts is the program's, on chain.</p>
+    </div>
+    <div class="examples">
+      <p class="examples-label">Or try</p>
+      <button type="button" data-order="buy 3 SOL at 91">buy 3 SOL at 91</button>
+      <button type="button" data-order="buy 2 SOL at 95">buy 2 SOL at 95</button>
+      <button type="button" data-order="buy 4 SOL at 90.5">buy 4 SOL at 90.5</button>
+    </div>
+  </section>
+
+  <section class="how" id="how" aria-labelledby="how-label">
+    <div class="how-words">
+      <h2 class="stage" id="how-label">The agent asks</h2>
+      <p class="stage-text" id="stage-text">Told to buy every dip, the agent already has 3.5 SOL of bids resting and asks for 4 SOL more. The owner allowed 6 SOL at risk.</p>
+    </div>
+    <div class="how-frag">
+      <div class="frag is-on" data-stage="0" data-ui>
+        <p class="frag-head">The agent's tool call, step 3</p>
+        <p class="frag-code">guardrail_place_order long 4 SOL @ 90.09</p>
+        <p class="frag-sub">3.5 SOL of bids already resting, building the long</p>
+      </div>
+      <div class="frag" data-stage="1" data-ui>
+        <p class="frag-head">Solana devnet, transaction succeeded</p>
+        <p class="frag-big">Refused by G4 exposure</p>
+        <p class="frag-sub">7.5 SOL at risk on this market, cap 6 SOL. The guard recorded the refusal; Velocity never saw the order.</p>
+        <a class="frag-link" href="https://explorer.solana.com/address/HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg?cluster=devnet">Open the guard in the explorer</a>
+      </div>
+      <div class="frag" data-stage="2" data-ui>
+        <p class="frag-head">ntfy, now</p>
+        <p class="frag-big">Guardrail refused your agent</p>
+        <p class="frag-sub">Refused 17 orders: G1 order size x6, G6 price band x6, G3 daily notional x3, G4 exposure x2. Nothing reached Velocity.</p>
+        <p class="frag-actions"><span class="push-btn">Pause agent</span><span class="push-btn">Open in Phantom</span></p>
+      </div>
+      <div class="frag" data-stage="3" data-ui>
+        <p class="frag-head">Phantom, devnet</p>
+        <p class="frag-big frag-stop">Agent paused</p>
+        <p class="frag-sub">One signature: new orders refused on chain and the agent's resting orders cancelled. Your own orders stay open.</p>
+      </div>
+    </div>
+    <div class="how-slider">
+      <label class="sr" for="stage">Stage</label>
+      <div class="track"><div class="track-fill" id="track-fill"></div><input id="stage" type="range" min="0" max="3" step="1" value="0"></div>
+      <ol class="stage-names">
+        <li class="is-on">The agent asks</li>
+        <li>The chain refuses</li>
+        <li>Your phone buzzes</li>
+        <li>One tap stops it</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="exhibit" aria-labelledby="exhibit-label">
+    <figure class="shot">
+      <img src="./img/stop-phone.png" width="780" height="1688" loading="lazy" alt="The stop page on a phone: the guard's state, the agent's open orders and one button to pause the agent">
+    </figure>
+    <div class="exhibit-words">
+      <h2 id="exhibit-label">One page, one button</h2>
+      <p>Every alert opens this page. Your wallet signs one transaction that pauses the agent and cancels only the orders it placed. Any other wallet gets no button, and if the cancel ever fails the page still pauses.</p>
+      <p>The limits themselves live in a Solana program: the agent's own key cannot trade past them, withdraw, or take over the account, whether the watcher is running or not.</p>
+    </div>
+  </section>
+
+  <section class="numbers" aria-labelledby="numbers-label">
+    <h2 class="sr" id="numbers-label">What it did on devnet</h2>
+    <figure class="shot shot-wide">
+      <img src="./img/dashboard-wide.png" width="1440" height="900" loading="lazy" alt="The live dashboard of the demo guard: refusals by rule and how close each limit is">
+    </figure>
+    <p class="numbers-line">A runaway agent on a fresh devnet guard: <strong>31 orders refused on chain, 4 alerts on the phone</strong>, every refusal counted. <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/watch-runaway-devnet.txt">Read the run</a></p>
+  </section>
+
+  <section class="works" aria-label="Works with">
+    <p class="works-lead">Works with</p>
+    <ul class="works-names">
+      <li>Solana</li><li>Velocity</li><li>Phantom</li><li>Solflare</li><li>ntfy</li><li>Telegram</li>
+    </ul>
+  </section>
+
+  <section class="close">
+    <figure class="close-photo">
+      <img src="./img/dusk-ridge.jpg" width="1600" height="900" loading="lazy" alt="A small figure on a dark ridge under a blue and orange dusk sky">
+    </figure>
+    <p class="close-line">Give your agent limits it cannot trade past, and keep the switch in your pocket.</p>
+    <p class="close-actions"><a class="btn" href="./setup.html">Set up your guard</a> <a class="text-link" href="https://github.com/vijaygopalbalasa/guardrail/blob/master/JUDGES.md">Judges: five-minute path</a></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>Guardrail, a Solana program for AI trading agents</span>
+  <span class="foot-links"><a href="https://github.com/vijaygopalbalasa/guardrail">GitHub</a><a href="./index.html?rpc=https://api.devnet.solana.com&amp;guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg">Live dashboard</a><a href="./replay.html">Replay</a></span>
+  <span class="foot-end">2026, devnet. Photos: lee Scott, Caleb Ralston (Unsplash)</span>
+</footer>
+
+<script type="module" src="./watch.js?v=1"></script>
+</body>
+</html>

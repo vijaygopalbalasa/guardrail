@@ -62,7 +62,7 @@ try {
   const after = await chain();
   check(after.paused && after.agent === 0, `on chain: paused, the agent's ${start.agent} orders cancelled (now ${after.agent})`);
   check(after.own === 1, "the owner's own order is still open");
-  check((await page.textContent("#state")) === "Agent PAUSED", "page shows Agent PAUSED");
+  check((await page.textContent("#state")) === "Agent paused", "page shows Agent paused");
 
   // Resume from the same page.
   await page.waitForFunction(() => document.getElementById("wallets").textContent.includes("Resume agent"));

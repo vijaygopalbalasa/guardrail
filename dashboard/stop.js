@@ -3,12 +3,10 @@
 // browsers), checks it is the guard's owner, and sends set_paused. Rendering uses DOM APIs and textContent only.
 import { checkedGuard, checkedVelocityUser, REASONS } from "./guard-view.js?v=36";
 import { measure } from "./render.js?v=36";
-import { themeToggle } from "./theme.js?v=4";
 import { parseKey, setupRpc, setPausedIx, cancelOrdersByIdsIx, addressesFor, activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature } from "./setup-tx.js?v=39";
 import { stopPlan, walletDeepLinks, agentOrderIds } from "./stop-logic.js?v=5";
 
 const $ = (id) => document.getElementById(id);
-themeToggle($("theme"));
 const params = new URLSearchParams(location.search);
 const RPC = setupRpc(params.get("rpc"));
 const GUARD = params.get("guard");
@@ -49,24 +47,30 @@ async function readGuard() {
   render();
 }
 
+const short = (k) => `${k.slice(0, 4)}...${k.slice(-4)}`;
+const RULE_LABEL = { 1: "G1 order size", 2: "G2 order shape", 3: "G3 daily notional", 4: "G4 exposure", 5: "G5 leverage", 6: "G6 price band", 7: "G7 paused", 10: "G10 daily loss" };
+function addrLink(kind, key) {
+  return el("a", { href: `https://explorer.solana.com/${kind}/${key}${CLUSTER_Q}`, target: "_blank", rel: "noopener noreferrer", title: key }, short(key));
+}
 function render() {
   const g = state.guard;
   $("guard-box").hidden = false;
-  $("state").textContent = g.paused ? "Agent PAUSED" : "Agent trading";
-  $("state").className = `state ${g.paused ? "off" : "on"}`;
-  $("state-note").textContent = g.paused ? "New orders are refused on chain until you resume." : "Orders pass only inside your limits.";
+  document.body.classList.toggle("is-paused", g.paused);
+  $("state").textContent = g.paused ? "Agent paused" : "Agent trading";
+  $("state-note").textContent = g.paused ? "New orders are refused on chain until you resume. Exits and cancels still pass." : "Orders pass only inside your limits. Anything else is refused on chain.";
   const lr = g.lastRefusal;
   const refusedTotal = Object.values(g.refused).reduce((a, b) => a + Number(b), 0);
-  const rows = [
-    ["Guard", GUARD],
-    ["Owner", g.owner],
-    ["Orders accepted", String(g.acceptedCount)],
-    ["Orders refused", String(refusedTotal)],
-    ["Agent's open orders", String(agentOrderIds(g, state.user).length)],
-    ["Your own open orders", String((state.user?.orders.length ?? 0) - agentOrderIds(g, state.user).length)],
-    ["Last refusal", Number(lr.rule) ? measure(Number(lr.rule), lr.value, lr.cap, Number(lr.reason)) || REASONS[Number(lr.reason)] || "" : "none"],
-  ];
-  $("facts").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  const agentOrders = agentOrderIds(g, state.user).length;
+  const ownOrders = (state.user?.orders.length ?? 0) - agentOrders;
+  const stat = (n, label) => el("div", { className: "stat" }, el("span", { className: "stat-n" }, String(n)), el("span", { className: "stat-l" }, label));
+  $("stats").replaceChildren(stat(refusedTotal, "refused on chain"), stat(String(g.acceptedCount), "accepted"), stat(agentOrders, "agent orders open"));
+  const last = Number(lr.rule) ? [el("p", { className: "last-rule" }, RULE_LABEL[Number(lr.rule)] ?? `rule ${lr.rule}`), el("p", { className: "last-why" }, measure(Number(lr.rule), lr.value, lr.cap, Number(lr.reason)) || REASONS[Number(lr.reason)] || "")] : [el("p", { className: "last-why" }, "No refusals yet.")];
+  $("last").replaceChildren(el("p", { className: "last-head" }, "Last refusal"), ...last);
+  $("facts").replaceChildren(
+    el("dt", {}, "Guard"), el("dd", {}, addrLink("address", GUARD)),
+    el("dt", {}, "Owner"), el("dd", {}, addrLink("address", g.owner)),
+    el("dt", {}, "Your own open orders"), el("dd", {}, `${ownOrders} (never cancelled here)`),
+  );
   renderAction();
 }
 
@@ -75,7 +79,7 @@ function renderAction() {
   const box = $("wallets");
   if (plan.kind === "connect") {
     box.replaceChildren(...(wallets.length < 2 ? [wallets[0] ?? null] : wallets).map((w) => {
-      const b = el("button", { className: "button big", type: "button" }, w ? `Connect ${String(w.name).slice(0, 30)} to ${state.guard.paused ? "resume" : "pause"}` : "Connect wallet");
+      const b = el("button", { className: "switch", type: "button" }, w ? `Connect ${String(w.name).slice(0, 30)}` : "Connect wallet");
       b.addEventListener("click", () => (w ? connect(w) : showNoWallet()));
       return b;
     }));
@@ -83,12 +87,12 @@ function renderAction() {
     box.replaceChildren();
     say(`This wallet (${state.owner}) is not this guard's owner, so it cannot pause it. Connect the owner wallet ${state.guard.owner}.`);
   } else if (plan.kind === "act") {
-    const b = el("button", { className: "button big", type: "button" }, plan.label);
+    const b = el("button", { className: `switch ${plan.paused ? "is-stop" : "is-go"}`, type: "button" }, plan.label);
     b.disabled = state.busy;
     b.addEventListener("click", () => setPaused(plan.paused, plan.cancel));
     const kids = [b];
     if (plan.alt) {
-      const r = el("button", { className: "button", type: "button" }, plan.alt.label);
+      const r = el("button", { className: "switch is-quiet", type: "button" }, plan.alt.label);
       r.disabled = state.busy;
       r.addEventListener("click", () => setPaused(plan.alt.paused, false));
       kids.push(r);
