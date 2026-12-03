@@ -32,7 +32,8 @@ function show(text) {
   if (!live.g) return;
   const v = preview(live.g, live.today, live.pos, live.oracle, order);
   verdict.textContent = v.text;
-  verdict.className = `verdict ${v.accepted ? "is-ok" : order.error ? "" : "is-refused"}`;
+  verdict.classList.toggle("is-ok", v.accepted);
+  verdict.classList.toggle("is-refused", !v.accepted && !order.error);
   push.hidden = v.accepted || !v.rule;
   if (v.rule) $("push-title").textContent = `Guardrail refused your agent (${v.rule} ${RULE_NAMES[v.rule] ?? ""})`.replace(" )", ")");
 }
