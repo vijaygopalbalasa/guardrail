@@ -15,6 +15,7 @@ Everything after the tag `pre-hackathon-dec1` is this week's work
 refused or nears a cap, and a one-tap stop. Before this week the guard already refused orders and had a `set_paused`
 instruction; what is new is that the owner hears about it and can stop the agent from a phone.
 
+- One page, no install: [watch.html](https://guardrail-perps.vercel.app/watch.html) (type an order, see the verdict from the live devnet guard).
 - No install, 30 seconds: `node watch/watch.mjs --guard HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg --once` reads the demo guard
   on devnet (no key, no npm install). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app.
 - The stop page for the same guard: [stop.html](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg).

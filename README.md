@@ -43,6 +43,8 @@ Judges: a five-minute path with every limit and where it is proven is in [JUDGES
 
 ## New in the hackathon week (Dec 1 to 8): Guardrail Watch
 
+Start here: **[guardrail-perps.vercel.app/watch.html](https://guardrail-perps.vercel.app/watch.html)**. Type an order an agent might send and see the guard's verdict against the demo guard's live devnet limits, then follow the four steps from refusal to one-tap stop.
+
 Until this week the guard refused orders on chain, but the owner only found out by opening the dashboard, and stopping
 the agent meant a command line. Now the owner's phone hears about it and one tap stops the agent. Everything after the tag
 `pre-hackathon-dec1` is this week's work ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)).
