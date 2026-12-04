@@ -15,7 +15,7 @@ if (!site || !existsSync(join(site, ".vercel", "project.json"))) {
   console.error("usage: node sandbox/copy-to-site.mjs <the site folder linked to Vercel>");
   process.exit(2);
 }
-const PAGE = ["watch.html", "watch.js", "watch.css", "sandbox.js", "sandbox-view.js"];
+const PAGE = ["watch.html", "watch.js", "watch.css", "sandbox.js", "sandbox-view.js", "setup.html", "setup.js", "stop-logic.js"];
 const FUNCTION = [
   "sandbox/vercel.mjs", "sandbox/handler.mjs", "sandbox/chain.mjs", "sandbox/tx.mjs",
   "dashboard/guard-view.js", "dashboard/render.js", "dashboard/setup-tx.js", "dashboard/stop-logic.js",

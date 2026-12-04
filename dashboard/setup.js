@@ -3,7 +3,7 @@
 // The wallet signs; this page sends through the allowlisted devnet RPC. Rendering uses DOM APIs only.
 import { b58encode, checkedGuard, REASONS, GUARD_PROGRAM_ID } from "./guard-view.js?v=36";
 import { themeToggle } from "./theme.js?v=4";
-import { newTopic, alertsSetup } from "./stop-logic.js?v=5";
+import { newTopic, alertsSetup } from "./stop-logic.js?v=6";
 import {
   PRESETS, addressesFor, checkPlain, toLimits, dailyLossUnits, velocitySetupIxs, guardSetupIxs, checkpointIx,
   activeMarkets, perpMarketAddress, pricingAccounts, unsignedTransaction, firstSignature, newAgentKey, mcpConfig,
@@ -349,7 +349,7 @@ function copyButton(getText) {
   return b;
 }
 
-/** Phone alerts: a per-guard ntfy topic (kept in this browser), the watcher command, and the one-tap stop page. */
+/** Phone alerts: a per-guard ntfy topic (kept in this browser), the watcher command or the no-server option, and the one-tap stop page. */
 function alertsBlock(guard) {
   let topic = null;
   try { topic = localStorage.getItem(`gr-topic-${guard}`); } catch { /* storage blocked */ }
@@ -365,6 +365,14 @@ function alertsBlock(guard) {
     el("pre", { className: "code" }, a.command),
     el("p", { className: "note" }, "3. Each alert has a Pause agent button. It opens your stop page, where your wallet signs once to pause the agent and cancel the orders it placed. Bookmark it too: ",
       el("a", { href: a.stopUrl }, "your stop page"), ". Trust only buttons that open this site."),
+    el("h3", {}, "No server? Let GitHub Actions run the watcher"),
+    el("p", { className: "note" }, "Free in a public fork and with no keys: GitHub runs the same watcher every 5 minutes at best, and it can start a run late or skip one when busy. 1. ",
+      el("a", { href: a.actions.forkUrl, target: "_blank", rel: "noopener noreferrer" }, "Fork the repo"),
+      ". 2. In the fork's Settings, Secrets and variables, Actions, add the variable and the secret below. The topic goes in a secret because a public fork's logs are public. 3. In the fork's Actions tab, enable workflows and run watch-my-guard once."),
+    el("div", { className: "code-head" }, el("span", { className: "field-name" }, `Variable ${a.actions.variable.name}`), copyButton(() => a.actions.variable.value)),
+    el("pre", { className: "code" }, a.actions.variable.value),
+    el("div", { className: "code-head" }, el("span", { className: "field-name" }, `Secret ${a.actions.secret.name}`), copyButton(() => a.actions.secret.value)),
+    el("pre", { className: "code" }, a.actions.secret.value),
   ];
 }
 

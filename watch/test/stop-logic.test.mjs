@@ -55,4 +55,7 @@ test("setup page alerts step: a long random topic, the exact watcher command, an
   assert.equal(s.command, `node watch/watch.mjs --guard ${G} --notify ntfy:${t1} --state watch-state.json`);
   assert.equal(s.subscribeUrl, `https://ntfy.sh/${t1}`);
   assert.equal(s.stopUrl, `https://guardrail-perps.vercel.app/stop.html?guard=${G}`);
+  // No server: the fork's variable and secret for .github/workflows/watch-my-guard.yml (the topic only ever in the secret).
+  assert.deepEqual(s.actions, { forkUrl: "https://github.com/vijaygopalbalasa/guardrail/fork", variable: { name: "GUARDRAIL_GUARD", value: G }, secret: { name: "GUARDRAIL_NOTIFY", value: `ntfy:${t1}` } });
+  assert.ok(!s.actions.variable.value.includes(t1));
 });

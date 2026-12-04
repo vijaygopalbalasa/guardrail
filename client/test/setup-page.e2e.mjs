@@ -89,6 +89,12 @@ try {
   const gAddr = (await page.textContent("#done dl")).match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
   check(new RegExp(`^node watch/watch\\.mjs --guard [1-9A-HJ-NP-Za-km-z]{32,44} --notify ntfy:gr-[A-Za-z0-9]{20} --state watch-state\\.json$`).test(watchCmd), `alerts step shows the watcher command (${watchCmd.slice(0, 60)}...)`);
   check(await page.$("#done a[href*='stop.html?guard=']") !== null, "alerts step links this guard's stop page");
+  // No server: the fork's variable (the guard) and secret (the same topic as the watcher command) for watch-my-guard.yml.
+  const pres = await page.$$eval("#done pre", (ps) => ps.map((p) => p.textContent));
+  const topic = /--notify (ntfy:gr-[A-Za-z0-9]{20})/.exec(watchCmd)?.[1];
+  check(pres[2] === guard.toBase58() && pres[3] === topic && await page.$("#done a[href='https://github.com/vijaygopalbalasa/guardrail/fork']") !== null
+    && /Variable GUARDRAIL_GUARD/.test(await page.textContent("#done")) && /Secret GUARDRAIL_NOTIFY/.test(await page.textContent("#done")),
+    "alerts step offers the no-server option: fork link, variable GUARDRAIL_GUARD = the guard, secret GUARDRAIL_NOTIFY = the same topic");
   check(dash.includes(`guard=${guard.toBase58()}`), "the dashboard link opens this guard");
 
   // The downloaded key trades through the guard.

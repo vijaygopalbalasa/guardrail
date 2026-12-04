@@ -35,7 +35,10 @@ export function newTopic() {
   return `gr-${[...r].map((b) => A[b % A.length]).join("")}`;
 }
 
-/** What the setup page shows for alerts: the watcher command to run next to the agent, the ntfy subscribe link, the stop page. */
+/**
+ * What the setup page shows for alerts: the watcher command to run next to the agent, the ntfy subscribe link, the stop page,
+ * and the two values for the no-server option (.github/workflows/watch-my-guard.yml in a fork): a variable and a secret.
+ */
 export function alertsSetup({ guard, topic, site }) {
   const stop = new URL("/stop.html", site);
   stop.searchParams.set("guard", guard);
@@ -43,5 +46,10 @@ export function alertsSetup({ guard, topic, site }) {
     command: `node watch/watch.mjs --guard ${guard} --notify ntfy:${topic} --state watch-state.json`,
     subscribeUrl: `https://ntfy.sh/${topic}`,
     stopUrl: stop.toString(),
+    actions: {
+      forkUrl: "https://github.com/vijaygopalbalasa/guardrail/fork",
+      variable: { name: "GUARDRAIL_GUARD", value: guard },
+      secret: { name: "GUARDRAIL_NOTIFY", value: `ntfy:${topic}` },
+    },
   };
 }

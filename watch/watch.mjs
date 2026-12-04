@@ -6,10 +6,11 @@
 //        [--notify stdout | ntfy:<topic> | telegram | webhook:<https url>] [--site https://guardrail-perps.vercel.app]
 //        [--state watch-state.json]   (remember the last read across restarts)
 //        [--quiet 60]   (at most one refusal alert per this many seconds; the rest are summed into the next one)
+//        [--once]   (one read and exit, for a scheduler such as GitHub Actions: .github/workflows/watch-my-guard.yml)
 //
 // telegram reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment (never from the command line).
 import { accountInfo, checkedGuard } from "../dashboard/guard-view.js";
-import { diffGuard, mergeRefusals } from "./alerts.mjs";
+import { baselineAlert, diffGuard, mergeRefusals } from "./alerts.mjs";
 import { walletDeepLinks } from "../dashboard/stop-logic.js";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
@@ -82,7 +83,7 @@ export function makeSender(spec, env = process.env, fetchImpl = fetch) {
 export function titleOf(a) {
   return { refused: `Guardrail refused your agent (${a.rule})`, "near-cap": "Guardrail: agent near today's cap", paused: "Guardrail: agent paused",
     resumed: "Guardrail: agent resumed", "agent-changed": "Guardrail: agent key changed", "limits-changed": "Guardrail: limits changed",
-    reset: "Guardrail: guard account replaced?" }[a.kind] ?? "Guardrail";
+    reset: "Guardrail: guard account replaced?", baseline: "Guardrail Watch: first read of your guard" }[a.kind] ?? "Guardrail";
 }
 
 // The last read, saved after every poll, so a restart reports what changed while the watcher was down.
@@ -128,16 +129,50 @@ export function makeThrottle(send, { windowMs = 60_000 } = {}, saved = null) {
   };
 }
 
+const readGuard = (rpc, g) => accountInfo(rpc, g).then((i) => checkedGuard(i));
+
 /** One poll: read, diff against the last read, send. Returns the new state. Errors reading are reported once, not per poll. */
-export async function tick(o, prev, send, read = (rpc, g) => accountInfo(rpc, g).then((i) => checkedGuard(i))) {
+export async function tick(o, prev, send, read = readGuard) {
   const next = await read(o.rpc, o.guard);
   const alerts = mergeRefusals(diffGuard(prev, next, { guard: o.guard, base: o.site }));
   if (send.push) await send.push(alerts); else for (const a of alerts) await send(a);
   return next;
 }
 
+/**
+ * One read, for a scheduler such as GitHub Actions (--once): compare with the read saved in --state, send what changed, then
+ * save the new read. With nothing saved it cannot know what was already reported, so it sends one alert with the guard's own
+ * on-chain counters (baselineAlert) instead of guessing. Delivery is at least once: a refusal alert that fails to send stays
+ * in the state file and goes out with the next run's; a failed read or any other failed alert leaves the saved read as it
+ * was, so the next run reports the same change again. Returns { next, sent, failed, kept }.
+ */
+export async function runOnce(o, send, read = readGuard) {
+  const saved = o.state ? loadStateFull(o.state, o.guard) : null;
+  const next = await read(o.rpc, o.guard);
+  const ctx = { guard: o.guard, base: o.site };
+  const fresh = saved?.g ? diffGuard(saved.g, next, ctx) : [baselineAlert(next, ctx)];
+  const refusals = [...(Array.isArray(saved?.throttle?.pending) ? saved.throttle.pending : []), ...fresh.filter((a) => a.kind === "refused")];
+  const sent = [];
+  for (const a of fresh) if (a.kind !== "refused") { await send(a); sent.push(a); }
+  let kept = [], failed = null;
+  if (refusals.length) {
+    const [merged] = mergeRefusals(refusals);
+    try { await send(merged); sent.push(merged); } catch (e) { kept = refusals; failed = e; }
+  }
+  if (o.state) saveState(o.state, o.guard, next, { pending: kept, lastSent: null });
+  return { next, sent, failed, kept: kept.length };
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
+  if (o.once) {
+    const r = await runOnce(o, makeSender(o.notify));
+    if (o.notify !== "stdout") for (const a of r.sent) console.log(`sent ${a.kind}${a.rule ? ` ${a.rule}` : ""}: ${a.text}`);
+    const g = r.next, refused = Object.values(g.refused).reduce((x, y) => x + Number(y), 0);
+    console.log(`guard ${o.guard} on ${o.rpc}: agent ${g.paused ? "PAUSED" : "trading"}; ${g.acceptedCount} orders accepted, ${refused} refused on chain; ${r.sent.length} ${r.sent.length === 1 ? "alert" : "alerts"} sent${o.notify === "stdout" ? "" : ` to ${o.notify.split(":")[0]}`}`);
+    if (r.failed) { console.error(`the refusal alert was not sent (${r.failed.message}); ${o.state ? "it is kept in the state file for the next run" : "no --state file, so it is lost"}`); process.exitCode = 1; }
+    return;
+  }
   const saved = o.state ? loadStateFull(o.state, o.guard) : null;
   const send = makeThrottle(makeSender(o.notify), { windowMs: o.quiet * 1000 }, saved?.throttle);
   const persist = (g) => { if (o.state) saveState(o.state, o.guard, g, send.save()); };
@@ -147,10 +182,11 @@ async function main() {
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   state = await tick(o, state, send);
+  // Nothing saved to compare with: say so, with the guard's own counters (a failed push here does not stop the watcher).
+  if (!saved?.g) { try { await send.push([baselineAlert(state, { guard: o.guard, base: o.site })]); } catch (e) { console.error(`could not send the first-read alert: ${e.message}`); } }
   persist(state);
   const refused = Object.values(state.refused).reduce((x, y) => x + Number(y), 0);
   const summary = `agent ${state.paused ? "PAUSED" : "trading"}; ${state.acceptedCount} orders accepted, ${refused} refused on chain`;
-  if (o.once) { await send.flush(Infinity); console.log(`guard ${o.guard} on ${o.rpc}: ${summary}`); return; }
   console.log(`watching guard ${o.guard} on ${o.rpc} every ${o.every}s; ${summary}; alerts to ${o.notify.split(":")[0]}`);
   let failing = false;
   for (;;) {

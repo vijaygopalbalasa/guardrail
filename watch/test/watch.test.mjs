@@ -1,7 +1,7 @@
 // Runner tests with a fake chain read and a fake fetch: no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, makeSender, tick, phoneView } from "../watch.mjs";
+import { parseArgs, makeSender, tick, phoneView, runOnce, titleOf, loadStateFull } from "../watch.mjs";
 
 const G = "HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg";
 const alert = { kind: "refused", rule: "G1", count: 1, text: "Refused an order by G1 order size: 22.25 SOL in one order, limit 4 SOL.", action: { label: "Pause agent", url: `https://guardrail-perps.vercel.app/stop.html?guard=${G}` } };
@@ -128,4 +128,87 @@ test("state file keeps the waiting alerts next to the guard read", async () => {
   assert.equal(s.g.refused.G1, 3n);
   assert.equal(s.throttle.pending[0].count, 1);
   assert.equal(s.throttle.lastSent, 5);
+});
+
+// ---------- --once: one read per run, for a scheduler such as GitHub Actions ----------
+const onceBase = { owner: "o", agent: "a", paused: false, day: 1n, dayNotional: 0n, acceptedCount: 0n,
+  limits: { maxOrderBase: 4_000_000_000n, markets: [], allowedOrderTypes: 3, dailyNotionalCap: 0n, maxLeverageBps: 1, priceBandBps: 1, maxOracleStalenessSlots: 1n, exitMaxStalenessSlots: 1n, maxOrderLifetimeSecs: 1n },
+  refused: { G1: 2n, G2: 0n, G3: 0n, G4: 0n, G5: 0n, G6: 0n, G7: 0n }, lastRefusal: { rule: 1, reason: 6000, value: 8_000_000_000n, cap: 4_000_000_000n, slot: 1n } };
+const refusedMore = (g, key, n, lr) => ({ ...g, refused: { ...g.refused, [key]: g.refused[key] + n }, lastRefusal: lr });
+const G1_8 = { rule: 1, reason: 6000, value: 8_000_000_000n, cap: 4_000_000_000n, slot: 5n };
+const G6_far = { rule: 6, reason: 6007, value: 500n, cap: 200n, slot: 6n };
+async function onceSetup() {
+  const { mkdtempSync, readFileSync, existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const file = join(mkdtempSync(join(tmpdir(), "gw-once-")), "state.json");
+  const o = { ...parseArgs(["--guard", G, "--once", "--state", file]) };
+  const sent = [];
+  const sender = (fail = () => false) => async (a) => { if (fail(a)) throw new Error("ntfy 503"); sent.push(a); };
+  const raw = () => (existsSync(file) ? readFileSync(file, "utf8") : null);
+  return { o, sent, sender, file, raw };
+}
+
+test("--once: nothing saved sends one first-read alert with the on-chain counters; the next run with no change sends nothing", async () => {
+  const { o, sent, sender } = await onceSetup();
+  const r1 = await runOnce(o, sender(), async () => onceBase);
+  assert.deepEqual(r1.sent.map((a) => a.kind), ["baseline"]);
+  assert.match(sent[0].text, /On chain now: the agent is trading; 0 orders accepted, 2 refused \(G1 order size x2\); the last: G1 order size, 8 SOL in one order, limit 4 SOL\.$/);
+  assert.equal(titleOf(sent[0]), "Guardrail Watch: first read of your guard");
+  const r2 = await runOnce(o, sender(), async () => onceBase);
+  assert.equal(r2.sent.length, 0);
+  assert.equal(sent.length, 1);
+});
+
+test("--once: a refusal between two runs sends exactly one alert, and the saved read moves on so it is never sent twice", async () => {
+  const { o, sent, sender } = await onceSetup();
+  await runOnce(o, sender(), async () => onceBase);
+  const next = refusedMore(onceBase, "G1", 1n, G1_8);
+  const r = await runOnce(o, sender(), async () => next);
+  assert.deepEqual(r.sent.map((a) => [a.kind, a.rule, a.count]), [["refused", "G1", 1]]);
+  assert.equal(r.sent[0].text, "Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity.");
+  assert.equal((await runOnce(o, sender(), async () => next)).sent.length, 0, "the same read again: nothing");
+  assert.equal(sent.length, 2);
+});
+
+test("--once: a refusal alert that fails to send is kept in the state file and goes out with the next run's, counted once", async () => {
+  const { o, sent, sender, file } = await onceSetup();
+  await runOnce(o, sender(), async () => onceBase);
+  const a = refusedMore(onceBase, "G1", 1n, G1_8);
+  const r1 = await runOnce(o, sender((x) => x.kind === "refused"), async () => a);
+  assert.match(r1.failed.message, /ntfy 503/);
+  assert.equal(r1.kept, 1);
+  assert.equal(loadStateFull(file, G).throttle.pending.length, 1, "kept in the state file");
+  assert.equal(loadStateFull(file, G).g.refused.G1, 3n, "and the read moved on, so the refusal is not counted again from the diff");
+  const b = refusedMore(a, "G6", 1n, G6_far);
+  const r2 = await runOnce(o, sender(), async () => b);
+  assert.deepEqual(r2.sent.map((x) => [x.kind, x.count]), [["refused", 2]]);
+  assert.match(r2.sent[0].text, /^Refused 2 orders: G1 order size x1 \(last: 8 SOL in one order, limit 4 SOL\), G6 price band x1 \(last: 5\.00% from the oracle, band 2\.00%\)\./);
+  assert.equal(loadStateFull(file, G).throttle.pending.length, 0);
+  assert.equal((await runOnce(o, sender(), async () => b)).sent.length, 0);
+  assert.equal(sent.filter((x) => x.kind === "refused").length, 1);
+});
+
+test("--once: a failed read or a failed non-refusal alert leaves the saved read untouched, so the next run reports it again", async () => {
+  const { o, sent, sender, raw } = await onceSetup();
+  await runOnce(o, sender(), async () => onceBase);
+  const before = raw();
+  await assert.rejects(runOnce(o, sender(), async () => { throw new Error("devnet RPC down"); }), /devnet RPC down/);
+  assert.equal(raw(), before, "a failed read changes nothing");
+  const paused = { ...refusedMore(onceBase, "G7", 1n, { rule: 7, reason: 6009, value: 1n, cap: 0n, slot: 7n }), paused: true };
+  await assert.rejects(runOnce(o, sender((x) => x.kind === "paused"), async () => paused), /ntfy 503/);
+  assert.equal(raw(), before, "a failed pause alert changes nothing either");
+  const r = await runOnce(o, sender(), async () => paused);
+  assert.deepEqual(r.sent.map((x) => x.kind), ["paused", "refused"], "both arrive on the next run");
+  assert.equal(sent.filter((x) => x.kind === "refused").length, 1);
+});
+
+test("--once: a state file for another guard, or none at all, counts as nothing saved (the first-read alert, never a guess)", async () => {
+  const { o, sender, file } = await onceSetup();
+  const { saveState } = await import("../watch.mjs");
+  saveState(file, "Other1111111111111111111111111111111111111111", onceBase);
+  assert.deepEqual((await runOnce(o, sender(), async () => onceBase)).sent.map((a) => a.kind), ["baseline"]);
+  const noState = { ...o, state: null };
+  assert.deepEqual((await runOnce(noState, sender(), async () => onceBase)).sent.map((a) => a.kind), ["baseline"]);
+  assert.deepEqual((await runOnce(noState, sender(), async () => onceBase)).sent.map((a) => a.kind), ["baseline"], "without --state every run is a first read");
 });

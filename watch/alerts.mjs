@@ -80,6 +80,26 @@ export function diffGuard(prev, next, ctx) {
   return out;
 }
 
+/**
+ * The alert for a read with nothing saved to compare it with (a first run, or a saved read that was lost). The watcher cannot
+ * know which refusals were already reported, so it says so and gives the guard's own on-chain counters instead of guessing.
+ */
+export function baselineAlert(g, ctx) {
+  const rows = Object.entries(g.refused ?? {}).filter(([, n]) => num(n) > 0)
+    .sort((a, b) => num(b[1]) - num(a[1]) || (RULE_BY_KEY[a[0]] ?? 99) - (RULE_BY_KEY[b[0]] ?? 99));
+  const total = rows.reduce((s, [, n]) => s + num(n), 0);
+  const accepted = num(g.acceptedCount ?? 0);
+  const rule = num(g.lastRefusal?.rule ?? 0);
+  const detail = rule ? measure(rule, g.lastRefusal.value, g.lastRefusal.cap, num(g.lastRefusal.reason)) : "";
+  const last = rule ? `; the last: ${RULES[rule] ?? `rule ${rule}`}${detail ? `, ${detail}` : ""}` : "";
+  const refused = total ? `${total} refused (${rows.map(([k, n]) => `${RULES[RULE_BY_KEY[k]] ?? k} x${num(n)}`).join(", ")})${last}` : "none refused";
+  return {
+    kind: "baseline",
+    text: `No earlier read of this guard to compare with (a first run, or the saved read was lost), so refusals before this read may not have been alerted. On chain now: the agent is ${g.paused ? "paused" : "trading"}; ${accepted} ${accepted === 1 ? "order" : "orders"} accepted, ${refused}.`,
+    action: actionFor(g.paused, ctx),
+  };
+}
+
 /** One line for several rules: "Refused 5 orders: G6 price band x3 (last: ...), G1 order size x2. Nothing reached Velocity." */
 export function refusalText(rules) {
   const rows = Object.entries(rules).sort((a, b) => b[1].count - a[1].count || RULE_BY_KEY[a[0]] - RULE_BY_KEY[b[0]]);

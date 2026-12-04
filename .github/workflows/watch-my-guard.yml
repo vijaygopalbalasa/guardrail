@@ -1,0 +1,92 @@
+# Guardrail Watch with no server of your own: GitHub Actions reads your guard on a schedule and sends your phone an alert when
+# the agent is refused, nears today's cap, or is paused or resumed. It reads only public chain data and holds no keys.
+#
+# In your fork: Settings > Secrets and variables > Actions
+#   Variables:  GUARDRAIL_GUARD   your guard's address
+#               GUARDRAIL_RPC     optional; default https://api.devnet.solana.com
+#   Secrets:    GUARDRAIL_NOTIFY  ntfy:<a long random topic>, webhook:<https url>, or telegram (then also the secrets
+#                                 TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID). A secret, not a variable: a public fork's Actions
+#                                 logs are public, and GitHub prints variables in them unmasked.
+# Then open the fork's Actions tab, enable workflows, and run watch-my-guard once by hand.
+#
+# Limits: every 5 minutes at best (GitHub's shortest schedule); GitHub can start a scheduled run late or skip it when busy, and
+# turns schedules off in a public repository after 60 days without activity. Each run reads the guard once and compares it with
+# the read the last run saved (actions/cache). If that read is gone, the run says so and reports the guard's own on-chain
+# counters instead of guessing. Without the variable and the secret, every run skips with one log line.
+name: watch-my-guard
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write # only to delete this workflow's own older saved reads (its actions/cache entries)
+concurrency:
+  group: watch-my-guard
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GUARD: ${{ vars.GUARDRAIL_GUARD }}
+      RPC: ${{ vars.GUARDRAIL_RPC }}
+      STATE: .guardrail-watch/state.json
+    steps:
+      - name: Settings
+        id: cfg
+        env:
+          HAS_NOTIFY: ${{ secrets.GUARDRAIL_NOTIFY != '' }}
+        run: |
+          if [ -z "$GUARD" ] || [ "$HAS_NOTIFY" != "true" ]; then
+            echo "Guardrail Watch is not set up in this repository, so this run does nothing. To turn it on, add the variable GUARDRAIL_GUARD (your guard's address) and the secret GUARDRAIL_NOTIFY (for example ntfy:<a long random topic>) under Settings > Secrets and variables > Actions."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Watching guard $GUARD${RPC:+ on $RPC}."
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: GUARDRAIL_NOTIFY set as a variable
+        if: vars.GUARDRAIL_NOTIFY != ''
+        run: echo "::warning::GUARDRAIL_NOTIFY is set as a repository variable, which GitHub prints in public logs. This workflow reads only the secret; delete the variable and add GUARDRAIL_NOTIFY as a secret."
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            watch
+            dashboard
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          node-version: 22
+      - name: Restore the last read
+        if: steps.cfg.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .guardrail-watch/state.json
+          key: guardrail-watch-${{ vars.GUARDRAIL_GUARD }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: guardrail-watch-${{ vars.GUARDRAIL_GUARD }}-
+      - name: Read the guard once and send what changed
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          NOTIFY: ${{ secrets.GUARDRAIL_NOTIFY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          mkdir -p .guardrail-watch
+          node watch/watch.mjs --guard "$GUARD" --notify "$NOTIFY" ${RPC:+--rpc "$RPC"} --once --state "$STATE"
+      # Saved even when the run failed: a refusal alert that could not be sent is kept in the state for the next run.
+      - name: Save this read for the next run
+        if: always() && steps.cfg.outputs.ready == 'true' && hashFiles('.guardrail-watch/state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .guardrail-watch/state.json
+          key: guardrail-watch-${{ vars.GUARDRAIL_GUARD }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Delete older saved reads
+        if: always() && steps.cfg.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "guardrail-watch-$GUARD-" --sort created_at --order desc --limit 100 --json id --jq '.[5:][].id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY"; done

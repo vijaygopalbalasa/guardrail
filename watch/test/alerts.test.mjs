@@ -2,7 +2,7 @@
 // Run: node --test watch/test/alerts.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffGuard, pauseLink, mergeRefusals } from "../alerts.mjs";
+import { diffGuard, pauseLink, mergeRefusals, baselineAlert } from "../alerts.mjs";
 
 const OWNER = "Own11111111111111111111111111111111111111111";
 const AGENT = "Agt11111111111111111111111111111111111111111";
@@ -118,4 +118,16 @@ test("merge leaves a single refusal untouched and keeps non-refusal alerts", () 
   assert.deepEqual(mergeRefusals(one), one);
   const mixed = [...one, { kind: "paused", text: "p" }];
   assert.deepEqual(mergeRefusals(mixed).map((x) => x.kind), ["refused", "paused"]);
+});
+
+test("a first read with nothing saved: one alert that says what it cannot know, with the guard's own on-chain counters", () => {
+  const g = guard({ acceptedCount: 1n, refused: { G1: 6n, G6: 6n, G3: 3n, G4: 2n }, lastRefusal: { rule: 1, reason: 6000, value: 22_250_000_000n, cap: 4_000_000_000n, slot: 9n } });
+  const a = baselineAlert(g, ctx);
+  assert.equal(a.kind, "baseline");
+  assert.equal(a.text, "No earlier read of this guard to compare with (a first run, or the saved read was lost), so refusals before this read may not have been alerted. "
+    + "On chain now: the agent is trading; 1 order accepted, 17 refused (G1 order size x6, G6 price band x6, G3 daily notional x3, G4 exposure x2); the last: G1 order size, 22.25 SOL in one order, limit 4 SOL.");
+  assert.deepEqual(a.action, { label: "Pause agent", url: pauseLink(ctx) });
+  const quiet = baselineAlert(guard({ paused: true }), ctx);
+  assert.match(quiet.text, /the agent is paused; 0 orders accepted, none refused\.$/);
+  assert.equal(quiet.action.label, "Resume agent");
 });
