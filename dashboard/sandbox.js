@@ -1,12 +1,14 @@
 // "Try it: no wallet needed": four buttons that ask the sandbox server (/api/sandbox) to send real devnet transactions through
 // a shared sandbox guard whose owner and agent keys it holds. Each step shows the transaction, the guard's own words from
-// its logs and, for the runaway order, the alert the watcher writes for the owner's phone. Rendering uses textContent only.
-import { stateLine, stepView } from "./sandbox-view.js?v=1";
+// its logs and, for the runaway order, the alert the watcher writes for the owner's phone, whose Pause agent button runs step 2
+// here. Rendering uses textContent only.
+import { cardActions, stateLine, stepView } from "./sandbox-view.js?v=2";
 
 const API = "/api/sandbox";
 const ORDER = ["runaway", "pause", "order-while-paused", "resume"];
 const $ = (id) => document.getElementById(id);
 const steps = new Map([...document.querySelectorAll(".step[data-action]")].map((li) => [li.dataset.action, li]));
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let busy = false;
 
 const el = (tag, cls, text) => {
@@ -50,13 +52,23 @@ function setBusy(on, action) {
     li.querySelector(".step-btn").disabled = on;
     li.setAttribute("aria-busy", String(on && a === action));
   }
+  for (const b of document.querySelectorAll("#live .push-act")) b.disabled = on;
 }
 
+/** The alert as the owner's phone shows it. Its own action is a real button here: it runs that step (step 2, Pause agent). */
 function phoneCard(alert) {
   const card = el("div", "push push-live");
   card.append(el("span", "push-app", "ntfy"), el("span", "push-title", alert.title), el("span", "push-text", alert.text));
   const acts = el("span", "push-actions");
-  for (const b of alert.buttons) acts.append(el("span", "push-btn", b.label));
+  for (const a of cardActions(alert)) {
+    if (a.kind === "step") {
+      const b = el("button", "push-act", a.label);
+      b.type = "button";
+      b.disabled = busy;
+      b.addEventListener("click", () => press(a.step, steps.get(a.step), b));
+      acts.append(b);
+    } else acts.append(el("span", "push-note", a.text));
+  }
   card.append(acts);
   return card;
 }
@@ -78,22 +90,28 @@ function render(li, v, ms) {
   }
   if (v.alert) {
     kids.push(el("p", "out-label", "The alert your phone would get"), phoneCard(v.alert));
-    const note = el("p", "out-note", "Written by the watcher's own code from the guard account before and after this order. On the owner's phone, Pause agent opens ");
+    const note = el("p", "out-note", "Written by the watcher's own code from the guard account before and after this order.");
+    const act = cardActions(v.alert).find((a) => a.kind === "step");
     const stop = v.alert.buttons[0]?.url;
-    if (stop) note.append(link("", "this guard's stop page", stop), " for the owner's wallet; here, step 2 signs the same pause.");
+    if (act && stop) note.append(` ${act.label} runs step ${act.n} here: the demo server signs what the owner's wallet signs on `, link("", "this guard's stop page", stop), ".");
     kids.push(note);
   }
   if (v.alertTitles?.length) kids.push(el("p", "out-note", `Phone alert: ${v.alertTitles.join("; ")}.`));
   li.querySelector(".step-out").replaceChildren(...kids);
 }
 
-async function press(action, li) {
+/** Runs one step. `from`: the phone card's button when it was pressed there (the step then scrolls into view). */
+async function press(action, li, from = null) {
   if (busy) return;
   setBusy(true, action);
   const btn = li.querySelector(".step-btn");
-  const label = btn.textContent;
+  const label = btn.textContent, fromLabel = from?.textContent;
   const out = li.querySelector(".step-out");
   btn.textContent = "Sending to devnet...";
+  if (from) {
+    from.textContent = "Sending...";
+    li.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  }
   out.replaceChildren(el("p", "out-wait", "Signing and sending on Solana devnet, then reading the guard's logs back. Usually 2 to 5 seconds."));
   let res = await call(action);
   if (res.status === 429) {
@@ -103,6 +121,7 @@ async function press(action, li) {
     res = await call(action);
   }
   btn.textContent = label;
+  if (from) from.textContent = fromLabel;
   const v = stepView(action, res.status, res.body);
   render(li, v, res.ms);
   if (res.body?.guard) showState(res.body.guard, res.body.autoResumed);

@@ -28,6 +28,20 @@ export function stateLine(g, autoResumed = null) {
 }
 
 /**
+ * The phone card's buttons as this page shows them. The alert's own action (Pause agent, or Resume agent when the agent was
+ * already paused) runs that step here, the step the real button leads the owner to on the stop page. Open in Phantom only
+ * means something on the owner's phone, so it becomes a note. Returns [{ kind: "step", label, step, n } | { kind: "note", text }].
+ */
+export function cardActions(alert) {
+  return (alert?.buttons ?? []).map((b) => {
+    if (b.label === "Pause agent") return { kind: "step", label: b.label, step: "pause", n: 2 };
+    if (b.label === "Resume agent") return { kind: "step", label: b.label, step: "resume", n: 4 };
+    if (b.label === "Open in Phantom") return { kind: "note", text: "On the owner's phone, Open in Phantom opens this guard's stop page inside Phantom." };
+    return { kind: "note", text: b.label };
+  });
+}
+
+/**
  * What a step shows for the reply to `action` (HTTP `status`, JSON `body`):
  * { tone: refused | ok | info | error, verdict, notes[], words[], link, meta, alert, alertTitles[], down, retryAfterMs }.
  */

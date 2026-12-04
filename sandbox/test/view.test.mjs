@@ -2,7 +2,7 @@
 // real ones from a devnet run (out/sandbox-e2e-local.txt). Run: node --test sandbox/test/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inMinutes, stateLine, stepView } from "../../dashboard/sandbox-view.js";
+import { cardActions, inMinutes, stateLine, stepView } from "../../dashboard/sandbox-view.js";
 
 const guard = (over = {}) => ({
   address: "G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1", paused: false, resumesInSeconds: null, refusedTotal: 2,
@@ -85,4 +85,16 @@ test("errors: the server's own words; a landed transaction keeps its link; 5xx a
   assert.equal(busy.down, false);
   const wait = stepView("pause", 429, { ok: false, error: "One action every 4 seconds: you pressed a moment ago. Try again in 3 s.", retryAfterMs: 2600 });
   assert.equal(wait.retryAfterMs, 2600);
+});
+
+test("the phone card: Pause agent runs step 2 (Resume agent, step 4); Open in Phantom is a note, not a button", () => {
+  assert.deepEqual(cardActions(refusedAlert), [
+    { kind: "step", label: "Pause agent", step: "pause", n: 2 },
+    { kind: "note", text: "On the owner's phone, Open in Phantom opens this guard's stop page inside Phantom." },
+  ]);
+  const whilePaused = { ...refusedAlert, buttons: [{ label: "Resume agent", url: stop }, { label: "Open in Phantom", url: "https://phantom.com/ul/browse/x" }] };
+  assert.deepEqual(cardActions(whilePaused)[0], { kind: "step", label: "Resume agent", step: "resume", n: 4 });
+  assert.equal(cardActions(whilePaused).filter((a) => a.kind === "step").length, 1, "only the alert's own action runs a step");
+  assert.deepEqual(cardActions({ kind: "reset", text: "x", buttons: [] }), []);
+  assert.deepEqual(cardActions(null), []);
 });

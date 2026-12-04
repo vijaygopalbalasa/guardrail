@@ -4,7 +4,8 @@
 // signature the sandbox returns is read again straight from devnet, not through the sandbox, and its logs must say what
 // the sandbox claimed: the guard's verdict event, the guard's own log line, and which key signed.
 //   node sandbox/e2e.mjs <base url> [--out <file>] [--auto-resume]
-// --auto-resume then pauses, waits 3 minutes, and checks that the next status resumes the guard first (about 4 minutes).
+// --auto-resume then pauses, waits 3 minutes, and checks that the next status resumes the guard first (about 4 minutes). The
+// sandbox is shared, so if another visitor's request resumes it first, that step is reported as inconclusive, not as a pass.
 // Run against a deployment, it writes notes/sandbox-e2e-devnet.txt.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -113,22 +114,44 @@ if (check(re.status === 200 && re.body.words?.includes("guard: paused = false"),
   check(!(await guardOnDevnet(G.address)).paused, "4. the guard account on devnet reads trading");
 }
 
+/** The owner's first resume after `since` (unix seconds), read from devnet: { signature, after (s) } or null. */
+async function ownerResumeAfter(owner, since) {
+  const sigs = await rpc("getSignaturesForAddress", [owner, { limit: 10, commitment: "confirmed" }]);
+  for (const sig of [...sigs].reverse()) {
+    if (sig.err || !sig.blockTime || sig.blockTime <= since) continue;
+    const t = await rpc("getTransaction", [sig.signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
+    if (guardWords(t?.meta?.logMessages ?? []).includes("guard: paused = false")) return { signature: sig.signature, after: sig.blockTime - since };
+  }
+  return null;
+}
+
+let inconclusive = 0;
 if (process.argv.includes("--auto-resume")) {
   await gap();
   const p = await api("pause");
   check(p.status === 200, `5. pause again and leave it: HTTP ${p.status}, tx ${p.body.tx?.signature}`);
-  log("5. waiting 3 minutes and 10 seconds without touching the sandbox...");
-  await sleep(190_000);
+  // The sandbox is shared: any request after 3 minutes resumes it (an open product page reads the status every 45 s), so ask
+  // right after 3 minutes, counted from the pause's own block time.
+  const pausedAt = p.body.tx?.blockTime ?? Math.floor(Date.now() / 1000);
+  log("5. waiting until 3 minutes and 2 seconds after the pause's block time, without touching the sandbox...");
+  await sleep(Math.min(200_000, Math.max(0, (pausedAt + 182) * 1000 - Date.now())));
   const st = await api("status");
   const ar = st.body.autoResumed;
-  if (check(st.status === 200 && ar?.tx?.signature && st.body.guard?.paused === false, `5. the next status resumed it first: paused for ${ar?.pausedForSeconds} s, tx ${ar?.tx?.signature}`)) {
-    await onDevnet("5. auto-resume", ar.tx.signature, { signer: G.owner, who: "owner", paused: false });
-  }
+  if (ar?.tx?.signature) {
+    if (check(st.status === 200 && st.body.guard?.paused === false, `5. this run's status resumed it first: paused for ${ar.pausedForSeconds} s, tx ${ar.tx.signature}`)) {
+      await onDevnet("5. auto-resume", ar.tx.signature, { signer: G.owner, who: "owner", paused: false });
+    }
+  } else if (st.status === 200 && st.body.guard?.paused === false) {
+    // Another request got there first. Shown from the chain, not counted: devnet cannot tell an auto-resume from a Resume press.
+    const r = await ownerResumeAfter(G.owner, pausedAt);
+    inconclusive++;
+    log(`INCONCLUSIVE 5. another request resumed the guard before this run asked${r ? `, ${r.after} s after the pause (https://explorer.solana.com/tx/${r.signature}?cluster=devnet)` : ""}; not counted, since devnet cannot tell the sandbox's auto-resume from a visitor's Resume`);
+  } else check(false, `5. 3 minutes after the pause, the status did not resume the guard: HTTP ${st.status}, ${st.body.error ?? `paused ${st.body.guard?.paused}`}`);
 }
 
 const end = await api("status");
 log(`after the run: ${end.body.guard?.refusedTotal} refused on chain (G1 ${end.body.guard?.refusedByRule?.G1}, G7 ${end.body.guard?.refusedByRule?.G7}); fees left: owner ${end.body.guard?.feesLeftSol?.owner} SOL, agent ${end.body.guard?.feesLeftSol?.agent} SOL`);
-log(`${passed} checks passed, ${failed.length} failed${failed.length ? `: ${failed.join("; ")}` : ""}`);
+log(`${passed} checks passed, ${failed.length} failed${failed.length ? `: ${failed.join("; ")}` : ""}${inconclusive ? `, ${inconclusive} inconclusive (not counted)` : ""}`);
 writeFileSync(out, `Guardrail no-wallet sandbox, end to end against ${base} (${new Date().toISOString()})\nEvery signature below was read again straight from ${RPC}, not through the sandbox.\n\n${lines.join("\n")}\n`);
 console.log(`written ${out}`);
 process.exit(failed.length ? 1 : 0);
