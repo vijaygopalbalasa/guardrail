@@ -1,0 +1,131 @@
+// "Try it: no wallet needed": four buttons that ask the sandbox server (/api/sandbox) to send real devnet transactions through
+// a shared sandbox guard whose owner and agent keys it holds. Each step shows the transaction, the guard's own words from
+// its logs and, for the runaway order, the alert the watcher writes for the owner's phone. Rendering uses textContent only.
+import { stateLine, stepView } from "./sandbox-view.js?v=1";
+
+const API = "/api/sandbox";
+const ORDER = ["runaway", "pause", "order-while-paused", "resume"];
+const $ = (id) => document.getElementById(id);
+const steps = new Map([...document.querySelectorAll(".step[data-action]")].map((li) => [li.dataset.action, li]));
+let busy = false;
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const link = (cls, text, href) => { const a = el("a", cls, text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+
+async function call(action) {
+  const t0 = performance.now();
+  const init = action === "status"
+    ? { cache: "no-store", signal: AbortSignal.timeout(30_000) }
+    : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }), signal: AbortSignal.timeout(90_000) };
+  try {
+    const r = await fetch(API, init);
+    let body = null;
+    try { body = await r.json(); } catch { /* not JSON: said below */ }
+    return { status: r.status, body: body ?? { ok: false, error: `The sandbox server answered HTTP ${r.status} without a readable reply.` }, ms: performance.now() - t0 };
+  } catch (e) {
+    return { status: 0, body: { ok: false, error: e?.name === "TimeoutError" ? "The sandbox server did not answer in time." : "Could not reach the sandbox server." }, ms: performance.now() - t0 };
+  }
+}
+
+// Tone classes are toggled, never assigned: the page's entrance animation keeps its own class (is-in) on the same element.
+function setTone(tone) {
+  const p = $("live-state");
+  for (const t of ["trading", "paused", "down"]) p.classList.toggle(`is-${t}`, t === tone);
+}
+function showState(g, autoResumed) {
+  const s = stateLine(g, autoResumed);
+  $("live-state").textContent = s.text;
+  setTone(s.tone);
+}
+const down = (on) => { $("live-down").hidden = !on; };
+const setNext = (action) => { for (const [a, li] of steps) li.classList.toggle("is-next", a === action); };
+function setBusy(on, action) {
+  busy = on;
+  for (const [a, li] of steps) {
+    li.querySelector(".step-btn").disabled = on;
+    li.setAttribute("aria-busy", String(on && a === action));
+  }
+}
+
+function phoneCard(alert) {
+  const card = el("div", "push push-live");
+  card.append(el("span", "push-app", "ntfy"), el("span", "push-title", alert.title), el("span", "push-text", alert.text));
+  const acts = el("span", "push-actions");
+  for (const b of alert.buttons) acts.append(el("span", "push-btn", b.label));
+  card.append(acts);
+  return card;
+}
+
+function render(li, v, ms) {
+  const kids = [el("p", `out-verdict is-${v.tone}`, v.verdict)];
+  for (const n of v.notes) kids.push(el("p", "out-note", n));
+  if (v.words.length) {
+    kids.push(el("p", "out-label", "The guard's own words, from the transaction's logs"));
+    const w = el("p", "out-words");
+    w.append(el("code", "", v.words.join("\n")));
+    kids.push(w);
+  }
+  if (v.link) {
+    const p = el("p", "out-tx");
+    p.append(link("out-link", v.link.text, v.link.href));
+    if (v.meta) p.append(el("span", "out-meta", `${v.meta}, answered in ${(ms / 1000).toFixed(1)} s`));
+    kids.push(p);
+  }
+  if (v.alert) {
+    kids.push(el("p", "out-label", "The alert your phone would get"), phoneCard(v.alert));
+    const note = el("p", "out-note", "Written by the watcher's own code from the guard account before and after this order. On the owner's phone, Pause agent opens ");
+    const stop = v.alert.buttons[0]?.url;
+    if (stop) note.append(link("", "this guard's stop page", stop), " for the owner's wallet; here, step 2 signs the same pause.");
+    kids.push(note);
+  }
+  if (v.alertTitles?.length) kids.push(el("p", "out-note", `Phone alert: ${v.alertTitles.join("; ")}.`));
+  li.querySelector(".step-out").replaceChildren(...kids);
+}
+
+async function press(action, li) {
+  if (busy) return;
+  setBusy(true, action);
+  const btn = li.querySelector(".step-btn");
+  const label = btn.textContent;
+  const out = li.querySelector(".step-out");
+  btn.textContent = "Sending to devnet...";
+  out.replaceChildren(el("p", "out-wait", "Signing and sending on Solana devnet, then reading the guard's logs back. Usually 2 to 5 seconds."));
+  let res = await call(action);
+  if (res.status === 429) {
+    const wait = Math.min(Number(res.body.retryAfterMs) || 4_000, 6_000);
+    out.replaceChildren(el("p", "out-wait", `One action every 4 seconds for everyone; sending in ${Math.ceil(wait / 1000)} s.`));
+    await new Promise((r) => setTimeout(r, wait + 300));
+    res = await call(action);
+  }
+  btn.textContent = label;
+  const v = stepView(action, res.status, res.body);
+  render(li, v, res.ms);
+  if (res.body?.guard) showState(res.body.guard, res.body.autoResumed);
+  down(v.down);
+  if (res.body?.ok) { li.classList.add("is-done"); setNext(ORDER[(ORDER.indexOf(action) + 1) % ORDER.length]); }
+  else if (res.status === 409) setNext("pause");
+  setBusy(false);
+}
+
+async function refresh() {
+  const res = await call("status");
+  if (res.body?.ok) { showState(res.body.guard, res.body.autoResumed); down(false); return; }
+  $("live-state").textContent = `Could not read the sandbox guard just now: ${res.body?.error ?? "no answer"}`;
+  setTone("down");
+  down(true);
+}
+
+for (const [action, li] of steps) {
+  const b = li.querySelector(".step-btn");
+  b.addEventListener("click", () => press(action, li));
+  b.disabled = false;
+}
+setNext("runaway");
+refresh();
+// Another visitor may pause or resume the shared guard: read it again now and then while the page is open.
+setInterval(() => { if (!busy && document.visibilityState === "visible") refresh(); }, 45_000);

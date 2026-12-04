@@ -12,7 +12,7 @@ step 4; (cd tests-litesvm && cargo test --release) 2>&1 | grep -E "test result|^
 step 5; npm --prefix client ci && npm --prefix client run build && npm --prefix mcp ci && npm --prefix demo ci && ./scripts/local-validator.sh start || fail=1
 step 6; (node demo/setup.mjs && node demo/agent.mjs runaway) 2>&1 | tail -3 || fail=1
 step 8; node client/scripts/demo-seed.mjs | tail -1 || fail=1
-step 9; node --test watch/test/*.test.mjs client/test/setup-page.test.mjs > out/watch-unit.log 2>&1 || { tail -30 out/watch-unit.log; fail=1; }; grep -E "^. (tests|pass|fail) " out/watch-unit.log
+step 9; node --test watch/test/*.test.mjs client/test/setup-page.test.mjs client/test/sandbox-tx.test.mjs sandbox/test/*.test.mjs > out/watch-unit.log 2>&1 || { tail -30 out/watch-unit.log; fail=1; }; grep -E "^. (tests|pass|fail) " out/watch-unit.log
 G=$(node -p "require('./out/demo.json').guard"); O=$(node -p "require('./out/demo.json').owner.slice(0,8)")
 A=$(node --input-type=module -e "import {accountInfo,checkedGuard} from './dashboard/guard-view.js'; console.log(checkedGuard(await accountInfo('http://127.0.0.1:8999', process.argv[1])).agent.slice(0,8))" "$G")
 RPC_URL=http://127.0.0.1:8999 node demo/watch-e2e.mjs "$G" "out/demo-owner-$O.json" "out/demo-agent-$A.json" > out/watch-e2e.log 2>&1 || fail=1

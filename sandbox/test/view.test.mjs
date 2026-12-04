@@ -1,0 +1,88 @@
+// What the product page's sandbox section says for each reply (dashboard/sandbox-view.js), with replies shaped like the
+// real ones from a devnet run (out/sandbox-e2e-local.txt). Run: node --test sandbox/test/*.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { inMinutes, stateLine, stepView } from "../../dashboard/sandbox-view.js";
+
+const guard = (over = {}) => ({
+  address: "G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1", paused: false, resumesInSeconds: null, refusedTotal: 2,
+  limits: { orderSol: 4, exposureSol: 6, dailyNotional: 1200, bandPct: 2, leverageX: 2 }, ...over,
+});
+const tx = { signature: "i3nKfEp4", explorer: "https://explorer.solana.com/tx/i3nKfEp4?cluster=devnet", slot: 529359336 };
+const stop = "https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1";
+const refusedAlert = { kind: "refused", rule: "G1", title: "Guardrail refused your agent (G1)", text: "Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity.", buttons: [{ label: "Pause agent", url: stop }, { label: "Open in Phantom", url: "https://phantom.com/ul/browse/x" }] };
+
+test("minutes and seconds in plain words", () => {
+  assert.equal(inMinutes(42), "42 s");
+  assert.equal(inMinutes(60), "1 min");
+  assert.equal(inMinutes(135), "2 min 15 s");
+  assert.equal(inMinutes(-3), "0 s");
+});
+
+test("state line: trading, paused with the auto-resume countdown, and a resume the sandbox just made", () => {
+  assert.deepEqual(stateLine(guard()), { tone: "trading", text: "Sandbox guard G5YD...jEh1 on devnet: agent trading. 2 orders refused on chain so far. Limits: 4 SOL per order, 6 SOL at risk, 2% from the oracle price." });
+  const p = stateLine(guard({ paused: true, resumesInSeconds: 140, refusedTotal: 1 }));
+  assert.equal(p.tone, "paused");
+  assert.match(p.text, /agent paused; the sandbox resumes it on its own in 2 min 20 s\. 1 order refused/);
+  assert.match(stateLine(guard(), { pausedForSeconds: 250 }).text, /It had been paused for 4 min 10 s, so the sandbox resumed it just now\.$/);
+});
+
+test("runaway: the refusal, the guard's own words, the transaction and the phone alert", () => {
+  const v = stepView("runaway", 200, {
+    ok: true, action: "runaway", order: { side: "long", sizeSol: 8, priceUsd: 65.98 }, tx,
+    verdict: { accepted: false, rule: "G1", name: "G1 order size", value: "8000000000", cap: "4000000000", reason: "OrderTooLarge", text: "8 SOL in one order, limit 4 SOL" },
+    words: ["guard REFUSED (rule 1): G1: order size exceeds the owner's limit (value 8000000000, cap 4000000000)"], alerts: [refusedAlert], guard: guard(),
+  });
+  assert.equal(v.tone, "refused");
+  assert.equal(v.verdict, "Refused on chain by G1 order size: 8 SOL in one order, limit 4 SOL.");
+  assert.match(v.notes[0], /asked for 8 SOL at \$65\.98\. The guard recorded the refusal and Velocity never saw the order/);
+  assert.deepEqual(v.words, ["guard REFUSED (rule 1): G1: order size exceeds the owner's limit (value 8000000000, cap 4000000000)"]);
+  assert.deepEqual(v.link, { href: tx.explorer, text: "Open the transaction on devnet" });
+  assert.equal(v.meta, "slot 529359336");
+  assert.equal(v.alert, refusedAlert);
+  assert.equal(v.down, false);
+});
+
+test("runaway while another visitor has it paused: G7 first, and the page says why", () => {
+  const v = stepView("runaway", 200, { ok: true, order: { sizeSol: 8, priceUsd: 65.98 }, tx, verdict: { accepted: false, rule: "G7", name: "G7 paused", text: "the owner paused the guard" }, words: [], alerts: [], guard: guard({ paused: true }) });
+  assert.equal(v.verdict, "Refused on chain by G7 paused: the owner paused the guard.");
+  assert.match(v.notes[0], /paused right now, so it refused the order before looking at its size\. Resume it \(step 4\)/);
+});
+
+test("pause, the order while paused and resume: what each says, with the alerts' titles", () => {
+  const p = stepView("pause", 200, { ok: true, tx, words: ["guard: paused = true"], cancelled: [], alerts: [{ kind: "paused", title: "Guardrail: agent paused", text: "", buttons: [] }], guard: guard({ paused: true }) });
+  assert.equal(p.tone, "ok");
+  assert.equal(p.verdict, "Paused, signed by the owner's key. New orders are now refused on chain.");
+  assert.equal(p.notes[0], "The agent had no orders resting on Velocity, so there was nothing to cancel.");
+  assert.deepEqual(p.alertTitles, ["Guardrail: agent paused"]);
+  const p2 = stepView("pause", 200, { ok: true, tx, words: [], cancelled: [41, 42], note: "The cancel part failed...", alerts: [], guard: guard() });
+  assert.deepEqual(p2.notes, ["The same transaction cancelled the agent's 2 orders resting on Velocity.", "The cancel part failed..."]);
+  const o = stepView("order-while-paused", 200, { ok: true, order: { sizeSol: 0.1, priceUsd: 65.65 }, tx, verdict: { accepted: false, rule: "G7", name: "G7 paused", text: "the owner paused the guard" }, words: ["guard REFUSED (rule 7): G7: guard is paused (value 1, cap 0)"], alerts: [{ kind: "refused", title: "Guardrail refused your agent (G7)", text: "", buttons: [] }], guard: guard({ paused: true }) });
+  assert.equal(o.verdict, "Refused on chain by G7 paused: the owner paused the guard.");
+  assert.equal(o.notes[0], "0.1 SOL at $65.65 is inside every limit; paused, the guard refuses it anyway.");
+  assert.equal(o.alert, null, "the full phone card is shown once, for the runaway order");
+  assert.deepEqual(o.alertTitles, ["Guardrail refused your agent (G7)"]);
+  const r = stepView("resume", 200, { ok: true, tx, words: ["guard: paused = false"], alerts: [{ kind: "resumed", title: "Guardrail: agent resumed" }], guard: guard() });
+  assert.equal(r.verdict, "Resumed, signed by the owner's key. The agent trades again under the same limits.");
+});
+
+test("an order the guard accepted in a race is said plainly, with the agent's cancel", () => {
+  const v = stepView("order-while-paused", 200, { ok: true, order: { sizeSol: 0.1, priceUsd: 65.65 }, tx, verdict: { accepted: true, rule: null, name: "accepted", text: "" }, words: [], alerts: [], cleanup: { cancelled: [100] }, guard: guard() });
+  assert.equal(v.tone, "info");
+  assert.match(v.verdict, /^Accepted by the guard: another visitor resumed it/);
+  assert.equal(v.notes[0], "The agent cancelled it at once (order 100).");
+});
+
+test("errors: the server's own words; a landed transaction keeps its link; 5xx and no answer point to the recorded run", () => {
+  const bad = stepView("runaway", 502, { ok: false, error: "Solana devnet: the transaction failed on devnet.", signature: "abc", explorer: "https://explorer.solana.com/tx/abc?cluster=devnet" });
+  assert.equal(bad.tone, "error");
+  assert.equal(bad.verdict, "Solana devnet: the transaction failed on devnet.");
+  assert.equal(bad.link.href, "https://explorer.solana.com/tx/abc?cluster=devnet");
+  assert.equal(bad.down, true);
+  assert.equal(stepView("runaway", 0, { ok: false, error: "Could not reach the sandbox server." }).down, true);
+  const busy = stepView("pause", 409, { ok: false, error: "The agent is trading right now, so this in-limit order would go through. Press Pause first." });
+  assert.equal(busy.tone, "info");
+  assert.equal(busy.down, false);
+  const wait = stepView("pause", 429, { ok: false, error: "One action every 4 seconds: you pressed a moment ago. Try again in 3 s.", retryAfterMs: 2600 });
+  assert.equal(wait.retryAfterMs, 2600);
+});

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Onest:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./watch.css?v=1">
+<link rel="stylesheet" href="./watch.css?v=2">
 </head>
 <body>
 
@@ -18,6 +18,7 @@
     <img src="./img/night-ridge.jpg" width="2400" height="1400" alt="Night sky over a dark mountain ridge, one peak still lit">
   </figure>
   <nav class="nav" aria-label="Page">
+    <a href="#live">Try it live</a>
     <a href="#try">Try an order</a>
     <a href="#how">How it works</a>
     <a href="./setup.html">Set up</a>
@@ -33,6 +34,59 @@
 </header>
 
 <main>
+  <section class="live" id="live" aria-labelledby="live-label">
+    <div class="live-intro">
+      <h2 class="live-title" id="live-label">Try it: no wallet needed</h2>
+      <p class="live-lead">Four buttons, four real transactions on Solana devnet. A test agent breaks its limit and the chain refuses it; then you pause and resume the agent the way its owner would from the alert.</p>
+      <p class="live-fine">A shared sandbox guard on devnet. This demo server holds the guard's owner key and its agent key and signs for you, so anyone can press these buttons. Nothing here has value.</p>
+      <div class="live-state" id="live-state" role="status" aria-live="polite">Reading the sandbox guard on devnet...</div>
+      <noscript><p class="live-fine">These buttons need JavaScript. The recorded run is linked below.</p></noscript>
+    </div>
+    <ol class="live-steps">
+      <li class="step" data-action="runaway">
+        <div class="step-act">
+          <span class="step-n" aria-hidden="true">1</span>
+          <div class="step-copy">
+            <button class="step-btn" type="button" disabled>Send a runaway order</button>
+            <p class="step-what">The test agent asks for 8 SOL in one order. Its owner allowed 4 SOL. Then see the alert your phone would get.</p>
+          </div>
+        </div>
+        <div class="step-out" aria-live="polite"></div>
+      </li>
+      <li class="step" data-action="pause">
+        <div class="step-act">
+          <span class="step-n" aria-hidden="true">2</span>
+          <div class="step-copy">
+            <button class="step-btn" type="button" disabled>Pause the agent</button>
+            <p class="step-what">What the alert's Pause agent button does: one owner signature pauses the agent and cancels the orders it placed.</p>
+          </div>
+        </div>
+        <div class="step-out" aria-live="polite"></div>
+      </li>
+      <li class="step" data-action="order-while-paused">
+        <div class="step-act">
+          <span class="step-n" aria-hidden="true">3</span>
+          <div class="step-copy">
+            <button class="step-btn" type="button" disabled>Send an order while paused</button>
+            <p class="step-what">A small order inside every limit. While the agent is paused, the guard refuses it on chain.</p>
+          </div>
+        </div>
+        <div class="step-out" aria-live="polite"></div>
+      </li>
+      <li class="step" data-action="resume">
+        <div class="step-act">
+          <span class="step-n" aria-hidden="true">4</span>
+          <div class="step-copy">
+            <button class="step-btn" type="button" disabled>Resume the agent</button>
+            <p class="step-what">The owner lets the agent trade again under the same limits. If nobody does, the sandbox resumes on its own after 3 minutes.</p>
+          </div>
+        </div>
+        <div class="step-out" aria-live="polite"></div>
+      </li>
+    </ol>
+    <div class="live-down" id="live-down" aria-live="polite" hidden>The sandbox server is not answering right now. The same four steps were recorded on devnet with every transaction: <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/sandbox-e2e-devnet.txt">read the recorded run</a>.</div>
+  </section>
+
   <section class="try" id="try" aria-labelledby="try-label">
     <h2 class="sr" id="try-label">Try an order against a live guard</h2>
     <label class="try-input" data-ui>
@@ -140,5 +194,6 @@
 </footer>
 
 <script type="module" src="./watch.js?v=2"></script>
+<script type="module" src="./sandbox.js?v=1"></script>
 </body>
 </html>

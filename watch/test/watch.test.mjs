@@ -1,7 +1,7 @@
 // Runner tests with a fake chain read and a fake fetch: no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, makeSender, tick } from "../watch.mjs";
+import { parseArgs, makeSender, tick, phoneView } from "../watch.mjs";
 
 const G = "HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg";
 const alert = { kind: "refused", rule: "G1", count: 1, text: "Refused an order by G1 order size: 22.25 SOL in one order, limit 4 SOL.", action: { label: "Pause agent", url: `https://guardrail-perps.vercel.app/stop.html?guard=${G}` } };
@@ -23,6 +23,16 @@ test("ntfy: posts the text with a tap-to-open pause action; refuses short, guess
   assert.equal(f.calls[0].init.headers.Click, alert.action.url);
   assert.equal(f.calls[0].init.headers.Actions, `view, Pause agent, ${alert.action.url}; view, Open in Phantom, https://phantom.com/ul/browse/${encodeURIComponent(alert.action.url)}?ref=${encodeURIComponent("https://guardrail-perps.vercel.app")}`);
   assert.equal(f.calls[0].init.body, alert.text);
+});
+
+test("phoneView: exactly the title, text and buttons the ntfy push carries (the sandbox page shows this)", async () => {
+  const v = phoneView(alert);
+  const f = fakeFetch();
+  await makeSender("ntfy:guardrail-demo-7f3k2", {}, f)(alert);
+  assert.equal(v.title, f.calls[0].init.headers.Title);
+  assert.equal(v.text, f.calls[0].init.body);
+  assert.equal(v.buttons.map((b) => `view, ${b.label}, ${b.url}`).join("; "), f.calls[0].init.headers.Actions);
+  assert.deepEqual(phoneView({ kind: "reset", text: "x" }).buttons, [], "an alert without an action has no buttons");
 });
 
 test("telegram: token only from the environment; message has a URL button, never the token in the body", async () => {

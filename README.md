@@ -34,6 +34,12 @@ the agent meant a command line. Now the owner's phone hears about it and one tap
   resumes (alert) (`notes/watch-e2e-devnet.txt`, each with its transaction); in a browser with a test wallet, one tap
   paused the agent and cancelled its 3 resting orders while the owner's own order stayed open (`notes/stop-page-e2e.txt`); CI runs both checks' unit tests and the
   watcher end to end on a local validator.
+- **No wallet needed**: four buttons on the product page ([watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)) send real
+  devnet transactions through a shared sandbox guard whose owner and agent keys the demo server holds: a runaway order refused
+  on chain (G1) with the alert the watcher's code writes for it, the owner's pause, the next order refused as paused (G7),
+  resume. Each step shows its transaction and the guard's own log line, read back from devnet before the page says anything.
+  Anyone can press them and nothing there has value (`sandbox/`; a run with every signature checked on devnet:
+  `notes/sandbox-e2e-devnet.txt`).
 - Already there before this week: the `set_paused` instruction itself and the dashboard.
 - Limits: an alert arrives within the polling interval (10 s by default) plus the push service's delivery. The watcher has
   to run somewhere, normally next to your agent. An ntfy topic is public to anyone who knows its name: pick a long random
@@ -46,6 +52,7 @@ Then subscribe to the same topic in the ntfy app (Android or iOS).
 
 | Try it | Command | What you see |
 |---|---|---|
+| 0. Four buttons, no wallet (no key, no SOL, no install) | [guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live) | a shared sandbox guard on devnet whose keys the demo server holds: the agent's 8 SOL order refused on chain at the 4 SOL limit and the phone alert for it, the owner's pause, the next order refused as paused, resume; each with its devnet transaction and the guard's own words from the logs |
 | 1. The agent's recorded devnet run (no key, no SOL, no install) | `node demo/replay-llm.mjs` | each turn: the model's own words, the order it asked for, the guard's verdict and the devnet transaction |
 | 2a. Your own guard in the browser (a devnet wallet such as Phantom, about 0.06 devnet SOL) | [guardrail-perps.vercel.app/setup.html](https://guardrail-perps.vercel.app/setup.html) | connect, open a Velocity account with 1,000 test dUSDT, pick Cautious, Balanced or Loose, download the agent key, create the guard (two signatures), copy the MCP settings |
 | 2b. Your own guard on devnet from Node (about 0.1 devnet SOL; a run uses about 0.05) | `npm --prefix client ci && npm --prefix client run build && npm --prefix mcp ci && npm --prefix demo ci && node demo/quickstart.mjs --keypair <devnet wallet.json>`, then `node demo/try-mcp.mjs` and `node demo/bypass-attempt.mjs` | a Velocity account with test dUSDT, a guard with demo limits, the MCP settings to paste into your agent; then, as your agent: orders refused on chain for size (G1), price band (G6), order type (G2) and resting orders stacked past the exposure cap (G4), in-limit orders accepted and cancelled, 8 of 8 answers checked; then the agent's own key failing to trade around the guard, withdraw or take over the account. Each step has its explorer link. Leverage (G5) and the daily loss cap (G10) need fills, which devnet does not give: they bind in the replays on Velocity's real program (`notes/g5-replay.txt`, `notes/runaway-replay.txt`); exits (G9) are in the tests (`notes/RED.md`) |

@@ -37,6 +37,12 @@ export function parseArgs(argv) {
 /** The same page opened inside Phantom's in-app browser on a phone, where the owner wallet can sign at once. */
 const inPhantom = (url) => walletDeepLinks(url, new URL(url).origin).phantom;
 
+/** What the owner's phone shows for an alert (the ntfy and Telegram pushes): the title, the text and its buttons. */
+export function phoneView(a) {
+  const buttons = a.action ? [{ label: a.action.label, url: a.action.url }, { label: "Open in Phantom", url: inPhantom(a.action.url) }] : [];
+  return { title: titleOf(a), text: a.text, buttons };
+}
+
 /** A sender for the chosen channel: (alert) => Promise<void>. */
 export function makeSender(spec, env = process.env, fetchImpl = fetch) {
   if (spec === "stdout") return async (a) => { console.log(`[${new Date().toISOString()}] ${a.kind}: ${a.text}${a.action ? `\n  ${a.action.label}: ${a.action.url}` : ""}`); };
@@ -44,9 +50,10 @@ export function makeSender(spec, env = process.env, fetchImpl = fetch) {
     const topic = spec.slice(5);
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(topic)) throw new Error("ntfy topic: 8 to 64 letters, digits, - or _ (pick a hard-to-guess one)");
     return async (a) => {
-      const headers = { Title: titleOf(a), Tags: a.kind === "refused" ? "no_entry" : a.kind === "paused" ? "pause_button" : "warning" };
-      if (a.action) { headers.Click = a.action.url; headers.Actions = `view, ${a.action.label}, ${a.action.url}; view, Open in Phantom, ${inPhantom(a.action.url)}`; }
-      const r = await fetchImpl(`https://ntfy.sh/${topic}`, { method: "POST", headers, body: a.text });
+      const v = phoneView(a);
+      const headers = { Title: v.title, Tags: a.kind === "refused" ? "no_entry" : a.kind === "paused" ? "pause_button" : "warning" };
+      if (a.action) { headers.Click = a.action.url; headers.Actions = v.buttons.map((b) => `view, ${b.label}, ${b.url}`).join("; "); }
+      const r = await fetchImpl(`https://ntfy.sh/${topic}`, { method: "POST", headers, body: v.text });
       if (!r.ok) throw new Error(`ntfy ${r.status}`);
     };
   }
@@ -54,8 +61,9 @@ export function makeSender(spec, env = process.env, fetchImpl = fetch) {
     const token = env.TELEGRAM_BOT_TOKEN, chat = env.TELEGRAM_CHAT_ID;
     if (!token || !chat) throw new Error("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID");
     return async (a) => {
-      const body = { chat_id: chat, text: `${titleOf(a)}\n${a.text}`, disable_web_page_preview: true };
-      if (a.action) body.reply_markup = { inline_keyboard: [[{ text: a.action.label, url: a.action.url }, { text: "Open in Phantom", url: inPhantom(a.action.url) }]] };
+      const v = phoneView(a);
+      const body = { chat_id: chat, text: `${v.title}\n${v.text}`, disable_web_page_preview: true };
+      if (v.buttons.length) body.reply_markup = { inline_keyboard: [v.buttons.map((b) => ({ text: b.label, url: b.url }))] };
       const r = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error(`telegram ${r.status}`);
     };

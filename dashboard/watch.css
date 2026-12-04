@@ -49,6 +49,54 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .hero-line { margin: 0; max-width: 44ch; color: var(--soft); }
 .name { margin: 18px 0 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; letter-spacing: -0.05em; line-height: .85; font-size: clamp(48px, 12.9vw, 230px); white-space: nowrap; transform-origin: left bottom; }
 
+/* Try it live: a shared sandbox guard on devnet, four real transactions. The state line and the down notice are divs,
+   not paragraphs, so the entrance animation (every p in a section) never hides a line that updates later. */
+.live { padding: 150px var(--m) 130px; }
+.live-intro { max-width: 780px; }
+.live-title { margin: 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; letter-spacing: -0.03em; line-height: 1; font-size: var(--step-head); }
+.live-lead { margin: 26px 0 0; max-width: 44ch; font-size: var(--step-lead); line-height: 1.35; color: var(--soft); }
+.live-fine { margin: 18px 0 0; max-width: 62ch; font-size: 15px; color: var(--muted); }
+.live-state { margin: 30px 0 0; display: flex; gap: 12px; align-items: baseline; max-width: 70ch; padding: 12px 16px; background: var(--surface); font-size: 15px; color: var(--soft); }
+.live-state::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.live-state.is-trading::before { background: var(--ok); }
+.live-state.is-paused::before, .live-state.is-down::before { background: var(--refuse); }
+.live-steps { list-style: none; margin: 64px 0 0; padding: 0; }
+.step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px clamp(28px, 5vw, 72px); padding: 30px 0; border-top: 1px solid var(--surface-2); }
+.step:last-child { border-bottom: 1px solid var(--surface-2); }
+.step-act { display: flex; gap: 20px; align-items: flex-start; }
+.step-n { flex: none; width: 1.3em; font-family: var(--display); font-weight: 800; font-size: 30px; line-height: 48px; color: var(--muted); transition: color .18s; }
+.step.is-next .step-n { color: var(--accent); }
+.step.is-done .step-n { color: var(--ok); }
+.step-btn { font: inherit; font-weight: 500; min-height: 48px; padding: 0 22px; border: 0; border-radius: 0; background: var(--surface-2); color: var(--ink); cursor: pointer; text-align: left; transition: background-color .18s, transform .18s var(--ease); }
+.step.is-next .step-btn { background: var(--accent); color: var(--accent-ink); }
+.step-btn:hover:not(:disabled) { background: #26304a; }
+.step.is-next .step-btn:hover:not(:disabled) { background: #7cb1ff; }
+.step-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+.step-btn:disabled { opacity: .6; cursor: default; }
+.step[aria-busy="true"] .step-btn { opacity: 1; cursor: progress; }
+.step-copy { flex: 1; min-width: 0; }
+.step-what { margin: 12px 0 0; max-width: 40ch; font-size: 15px; color: var(--muted); }
+.step-out { min-width: 0; }
+.step-out p { margin: 0; }
+.out-wait { color: var(--soft); font-size: 15px; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+.out-verdict { font-size: var(--step-lead); line-height: 1.3; text-wrap: pretty; }
+.out-verdict.is-refused, .out-verdict.is-error { color: var(--refuse); }
+.out-verdict.is-ok { color: var(--ok); }
+.out-verdict.is-info { color: var(--soft); }
+.out-note { margin-top: 10px !important; max-width: 60ch; font-size: 15px; color: var(--soft); text-wrap: pretty; }
+.out-note a { color: var(--soft); }
+.out-label { margin-top: 20px !important; font-size: 13px; color: var(--muted); }
+.out-words { margin-top: 6px !important; padding: 12px 14px; background: var(--surface); }
+.out-words code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.out-tx { margin-top: 12px !important; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.out-link { font-size: 15px; color: var(--accent); }
+.out-meta { font-size: 13px; color: var(--muted); }
+.push-live { margin-top: 6px; }
+.push-text { color: var(--soft); font-size: 15px; line-height: 1.45; }
+.live-down { margin: 28px 0 0; max-width: 62ch; color: var(--refuse); }
+.live-down a { color: var(--ink); }
+
 /* Try an order: the headline is an input */
 .try { padding: 160px var(--m) 140px; min-height: 88svh; }
 .try-input { display: block; }
@@ -142,6 +190,14 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .hero-photo img { height: 50svh; }
   .hero-row { flex-direction: column; gap: 18px; }
   .name { font-size: 12.6vw; }
+  .live { padding: 100px var(--m) 90px; }
+  .live-title { font-size: 9vw; }
+  .step { grid-template-columns: 1fr; gap: 18px; padding: 26px 0; }
+  .step-out:empty { display: none; }
+  .step-act { gap: 14px; }
+  .step-n { font-size: 24px; line-height: 48px; }
+  .step-btn { width: 100%; }
+  .out-verdict { font-size: 1.15rem; }
   .try { padding: 110px var(--m) 100px; min-height: auto; }
   .try-input input { font-size: 9.6vw; }
   .examples button { background: var(--surface); text-decoration: none; padding: 0 14px; min-height: 44px; }
