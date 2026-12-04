@@ -13,7 +13,7 @@ from its logs. Judges: the five-minute path with every limit and where it is pro
 |---|---|---|
 | What | Guardrail Watch: phone alerts on every refusal, near-cap and pause; the one-tap stop page; the product page; the no-wallet live sandbox | The guard program (11 limits), its tests and replays, the MCP server, the dashboard |
 | Where | `watch/`, `dashboard/stop.*`, `dashboard/watch.*`, `dashboard/preview.js`, `dashboard/sandbox*.js`, `sandbox/`, setup's alerts step ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)) | `programs/`, `client/`, `mcp/`, `demo/`, everything at tag `pre-hackathon-dec1` |
-| Proof | 31 refusals, 4 alerts on devnet; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the live site (`notes/sandbox-e2e-devnet.txt`, 29 checks on each signature) | Below, under "The guard itself" |
+| Proof | 31 refusals, 4 alerts on devnet; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the live site (`notes/sandbox-e2e-devnet.txt`: each signature read back from devnet, 35 of 35 checks) | Below, under "The guard itself" |
 
 ## New in the hackathon week (Dec 1 to 8): Guardrail Watch
 
