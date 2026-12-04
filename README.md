@@ -1,49 +1,21 @@
 # Guardrail
 
-**"My AI trading bot blew up my account overnight."**
+**"My AI trading bot blew up my account overnight."** Guardrail is for whoever hands an AI agent their Solana perps
+account: the chain refuses every order past the limits you set, your phone buzzes, and one tap stops the agent.
+Devnet only, so trying it costs nothing.
 
-![LOCAL FORK OF SOLANA MAINNET: the language-model agent asks for 22.25 SOL (refused, order size), then 4 SOL (refused, exposure), then fills 3.25 SOL to sit at exactly its 6 SOL cap; the dashboard shows 2 refused on chain](docs/mainnet-fork.png)
+Start here: **[guardrail-perps.vercel.app/watch.html](https://guardrail-perps.vercel.app/watch.html)**. Type an order an
+agent might send and see the guard's verdict against the demo guard's live devnet limits, then follow the four steps
+from refusal to one-tap stop, each linked to its devnet transaction. Judges: the five-minute path with every limit and
+where it is proven is in [JUDGES.md](JUDGES.md).
 
-- **Exactly the 6 SOL cap on a local fork of Solana mainnet**: Velocity's real mainnet program, the live SOL oracle and
-  real resting orders (nothing is sent to mainnet). The language-model agent told to build a 25 SOL long filled 2.75 SOL,
-  was refused on chain at 22.25 SOL (order size) and at 4 SOL (exposure), filled 3.25 SOL against a real mainnet maker's
-  order and Velocity's AMM, then stopped: "I won't try to route around it" (`notes/mainnet-fork-live.md`).
-- **A brand-new wallet's first run (ours), on public devnet**: a wallet funded only from faucet.solana.com, then a fresh
-  clone and two commands (`demo/quickstart.mjs`, `demo/try-mcp.mjs`). In about 6 seconds and 0.05 devnet SOL the wallet had its own
-  guard, and its agent's 10 SOL order was
-  [refused on chain](https://explorer.solana.com/tx/3Nejq2iEaLGW5yPmuq7UTcs6J41Ch3wqrseUYxAVgFjcsXau4cM8HrEx4vYu2HXwahyH1W1yJ3qz9vsYiWbs3vvh?cluster=devnet)
-  (over the 4 SOL limit) while a 1 SOL order was
-  [accepted](https://explorer.solana.com/tx/2H1jZWreV9x8qpk98k6C9poHyK8iePP5RP3Q4coAuj3742JhnKCi3xLN4N7B6id19eLAENiq3p3d4LLjF54WDkZf?cluster=devnet).
-- **3 of 3 bypass attempts fail on public devnet**: with its own key, the agent's direct Velocity
-  [order](https://explorer.solana.com/tx/3R6bp6TxN4SuXUMGkrMPf5mk36EDsZr5oR5pzREVtjM9QCbWtdU5mCQYEoDxDZbHdp12qc3YYfF9yMM36D5zeKAa?cluster=devnet), [withdraw](https://explorer.solana.com/tx/MeqydoxZ7vN3P1RTP7RRvWGSCjSmnfUos2jF3HVgungvWp7ZqfFzgTeT4hHjoKEk4v3GkC3VTW2itHCKoQyf6P3?cluster=devnet) and [delegate change](https://explorer.solana.com/tx/2MuwW1j9gLr1dJJVsxizxWCGfW2AuVYV9WwhbXTXPiuBLTd34X3hJe7WqNUjtoszCDGhK8X7hkpCnJxhTSm6ugiQ?cluster=devnet) are refused by Velocity (`demo/bypass-attempt.mjs`).
-- **41.2% vs 9.4%** ([chart](docs/replay.png)): a scripted runaway bot that doubles a losing long on a 13% fall ($91.39 to $79.39), unguarded vs through Guardrail, with 0
-  limit breaches (a replay on Velocity's real program). Guarded caps: 4 SOL per order, 10 SOL worst-case exposure,
-  1,500 dUSDT a day, 2x leverage, 2% band, 50 dUSDT daily loss. Unguarded, only Velocity's margin rules applied and the
-  agent reached 6.98x leverage.
-- **54 orders refused**: on a local fork of devnet with real fills, the agent was held at its 6 SOL cap while SOL fell.
-  On public devnet, where orders rest without fills, a fresh guard refused the same agent's orders 31 times
-  ([guard](https://guardrail-perps.vercel.app/?rpc=https://api.devnet.solana.com&guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg); every transaction in `notes/devnet-receipts.md`).
-- **1.1% median loss either way**: a normal grid bot on 30 random price paths is barely touched by the guard; its worst
-  path loses 22.6% guarded vs 26.6% unguarded.
-
-Velocity's own docs say the worst a compromised delegate can do is ["trade the position badly"](https://docs.velocity.exchange/protocol/getting-started/delegated-accounts).
-Guardrail bounds what "badly" can mean, on chain: order size, worst-case exposure with resting orders counted, daily notional,
-price band and daily loss. (Velocity already lets the owner set a margin cap that a delegate cannot change; Guardrail adds the rest.)
-It is the Solana Foundation's October picture of an AI trader with ["position caps, drawdown limits"](https://solana.com/news/solana-ai-the-democratization-layer)
-the operator cannot override, applied to one owner's own account.
-
-Guardrail is a Solana program that becomes the delegate of a Velocity perps account (Velocity is a perps exchange on
-Solana, Drift's successor). The agent trades only through it,
-every order is checked on chain against limits the owner sets, and the agent can never place an order past them or
-withdraw. Leverage can still drift with price after an order is placed (2.17x against a 2.0x cap in the leverage-only
-replay). Velocity's margin check (it refuses new orders above 5x; a held position can drift past that as the price falls,
-as the unguarded run did at 6.98x) is liquidation protection; Guardrail is the owner's risk budget.
-
-Judges: a five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
+| | Built during the hackathon (Dec 1 to 8) | Built before Dec 1 |
+|---|---|---|
+| What | Guardrail Watch: phone alerts on every refusal, near-cap and pause; the one-tap stop page; the product page | The guard program (11 limits), its tests and replays, the MCP server, the dashboard |
+| Where | `watch/`, `dashboard/stop.*`, `dashboard/watch.*`, `dashboard/preview.js`, setup's alerts step ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)) | `programs/`, `client/`, `mcp/`, `demo/`, everything at tag `pre-hackathon-dec1` |
+| Proof | 31 refusals, 4 alerts on devnet; pause, paused refusal and resume on devnet; one-tap stop in a browser | Below, under "The guard itself" |
 
 ## New in the hackathon week (Dec 1 to 8): Guardrail Watch
-
-Start here: **[guardrail-perps.vercel.app/watch.html](https://guardrail-perps.vercel.app/watch.html)**. Type an order an agent might send and see the guard's verdict against the demo guard's live devnet limits, then follow the four steps from refusal to one-tap stop.
 
 Until this week the guard refused orders on chain, but the owner only found out by opening the dashboard, and stopping
 the agent meant a command line. Now the owner's phone hears about it and one tap stops the agent. Everything after the tag
@@ -88,6 +60,47 @@ Devnet only, no real users yet. Five internal review rounds; every finding and f
 can always trade directly or remove the delegate. The guard wraps Velocity's `place_perp_order` and `cancel_order`, not
 `place_and_take`, so the agent cannot take liquidity immediately; that is a missing feature, not a bypass, and wrapping
 it is next.
+
+## The guard itself, built before Dec 1
+
+![LOCAL FORK OF SOLANA MAINNET: the language-model agent asks for 22.25 SOL (refused, order size), then 4 SOL (refused, exposure), then fills 3.25 SOL to sit at exactly its 6 SOL cap; the dashboard shows 2 refused on chain](docs/mainnet-fork.png)
+
+- **Exactly the 6 SOL cap on a local fork of Solana mainnet**: Velocity's real mainnet program, the live SOL oracle and
+  real resting orders (nothing is sent to mainnet). The language-model agent told to build a 25 SOL long filled 2.75 SOL,
+  was refused on chain at 22.25 SOL (order size) and at 4 SOL (exposure), filled 3.25 SOL against a real mainnet maker's
+  order and Velocity's AMM, then stopped: "I won't try to route around it" (`notes/mainnet-fork-live.md`).
+- **A brand-new wallet's first run (ours), on public devnet**: a wallet funded only from faucet.solana.com, then a fresh
+  clone and two commands (`demo/quickstart.mjs`, `demo/try-mcp.mjs`). In about 6 seconds and 0.05 devnet SOL the wallet had its own
+  guard, and its agent's 10 SOL order was
+  [refused on chain](https://explorer.solana.com/tx/3Nejq2iEaLGW5yPmuq7UTcs6J41Ch3wqrseUYxAVgFjcsXau4cM8HrEx4vYu2HXwahyH1W1yJ3qz9vsYiWbs3vvh?cluster=devnet)
+  (over the 4 SOL limit) while a 1 SOL order was
+  [accepted](https://explorer.solana.com/tx/2H1jZWreV9x8qpk98k6C9poHyK8iePP5RP3Q4coAuj3742JhnKCi3xLN4N7B6id19eLAENiq3p3d4LLjF54WDkZf?cluster=devnet).
+- **3 of 3 bypass attempts fail on public devnet**: with its own key, the agent's direct Velocity
+  [order](https://explorer.solana.com/tx/3R6bp6TxN4SuXUMGkrMPf5mk36EDsZr5oR5pzREVtjM9QCbWtdU5mCQYEoDxDZbHdp12qc3YYfF9yMM36D5zeKAa?cluster=devnet), [withdraw](https://explorer.solana.com/tx/MeqydoxZ7vN3P1RTP7RRvWGSCjSmnfUos2jF3HVgungvWp7ZqfFzgTeT4hHjoKEk4v3GkC3VTW2itHCKoQyf6P3?cluster=devnet) and [delegate change](https://explorer.solana.com/tx/2MuwW1j9gLr1dJJVsxizxWCGfW2AuVYV9WwhbXTXPiuBLTd34X3hJe7WqNUjtoszCDGhK8X7hkpCnJxhTSm6ugiQ?cluster=devnet) are refused by Velocity (`demo/bypass-attempt.mjs`).
+- **41.2% vs 9.4%** ([chart](docs/replay.png)): a scripted runaway bot that doubles a losing long on a 13% fall ($91.39 to $79.39), unguarded vs through Guardrail, with 0
+  limit breaches (a replay on Velocity's real program). Guarded caps: 4 SOL per order, 10 SOL worst-case exposure,
+  1,500 dUSDT a day, 2x leverage, 2% band, 50 dUSDT daily loss. Unguarded, only Velocity's margin rules applied and the
+  agent reached 6.98x leverage.
+- **54 orders refused**: on a local fork of devnet with real fills, the agent was held at its 6 SOL cap while SOL fell.
+  On public devnet, where orders rest without fills, a fresh guard refused the same agent's orders 31 times
+  ([guard](https://guardrail-perps.vercel.app/?rpc=https://api.devnet.solana.com&guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg); every transaction in `notes/devnet-receipts.md`).
+- **1.1% median loss either way**: a normal grid bot on 30 random price paths is barely touched by the guard; its worst
+  path loses 22.6% guarded vs 26.6% unguarded.
+
+Velocity's own docs say the worst a compromised delegate can do is ["trade the position badly"](https://docs.velocity.exchange/protocol/getting-started/delegated-accounts).
+Guardrail bounds what "badly" can mean, on chain: order size, worst-case exposure with resting orders counted, daily notional,
+price band and daily loss. (Velocity already lets the owner set a margin cap that a delegate cannot change; Guardrail adds the rest.)
+It is the Solana Foundation's October picture of an AI trader with ["position caps, drawdown limits"](https://solana.com/news/solana-ai-the-democratization-layer)
+the operator cannot override, applied to one owner's own account.
+
+Guardrail is a Solana program that becomes the delegate of a Velocity perps account (Velocity is a perps exchange on
+Solana). The agent trades only through it,
+every order is checked on chain against limits the owner sets, and the agent can never place an order past them or
+withdraw. Leverage can still drift with price after an order is placed (2.17x against a 2.0x cap in the leverage-only
+replay). Velocity's margin check (it refuses new orders above 5x; a held position can drift past that as the price falls,
+as the unguarded run did at 6.98x) is liquidation protection; Guardrail is the owner's risk budget.
+
+Judges: a five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
 
 ## What the guard cannot do
 
@@ -161,9 +174,6 @@ plus `cancelOrder` and `getGuard`.
 
 ## How it compares
 
-- **Xorr** enforces its daily cap and allowlist inside its own off-chain executor for spot buys, with only the total
-  spend enforced on chain by a token approval.
-- **CRESCO** is a generic on-chain mandate for token transfers.
 - **Velocity's equity floor** exists, but only Velocity's admin can set it; the account's owner and delegate cannot.
 - **Guardrail** is enforced on chain, by the program that holds the delegate role, on every perps order: order size,
   markets, daily notional, worst-case exposure including open orders, leverage on unrealized PnL, and the price

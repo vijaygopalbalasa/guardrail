@@ -59,11 +59,11 @@
   <section class="how" id="how" aria-labelledby="how-label">
     <div class="how-words">
       <h2 class="stage" id="how-label">The agent asks</h2>
-      <p class="stage-text" id="stage-text">Told to buy every dip, the agent already has 3.5 SOL of bids resting and asks for 4 SOL more. The owner allowed 6 SOL at risk.</p>
+      <p class="stage-text" id="stage-text">A runaway test agent, scripted to double a losing long and bid lower each step, already has 3.5 SOL of bids resting and asks for 4 SOL more. The owner allowed 6 SOL at risk.</p>
     </div>
     <div class="how-frag">
       <div class="frag is-on" data-stage="0" data-ui>
-        <p class="frag-head">The agent's tool call, step 3</p>
+        <p class="frag-head">The runaway test agent's tool call, step 3</p>
         <p class="frag-code">guardrail_place_order long 4 SOL @ 90.09</p>
         <p class="frag-sub">3.5 SOL of bids already resting, building the long</p>
       </div>
@@ -71,10 +71,10 @@
         <p class="frag-head">Solana devnet, transaction succeeded</p>
         <p class="frag-big">Refused by G4 exposure</p>
         <p class="frag-sub">7.5 SOL at risk on this market, cap 6 SOL. The guard recorded the refusal; Velocity never saw the order.</p>
-        <a class="frag-link" href="https://explorer.solana.com/address/HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg?cluster=devnet">Open the guard in the explorer</a>
+        <a class="frag-link" href="https://explorer.solana.com/tx/DMrTFFL9Htop5WQm9YvDDXo8GBZ5HdtXh52FHRNjYwXcR4DyfhyzzFcJyUBuyhWhKA1ygaQtdBuf2E4cDmeLiuv?cluster=devnet">Open this refusal in the explorer (Nov 22)</a>
       </div>
       <div class="frag" data-stage="2" data-ui>
-        <p class="frag-head">ntfy, now</p>
+        <p class="frag-head">ntfy, alert 3 of 4 in the Dec 2 devnet run</p>
         <p class="frag-big">Guardrail refused your agent</p>
         <p class="frag-sub">Refused 17 orders: G1 order size x6, G6 price band x6, G3 daily notional x3, G4 exposure x2. Nothing reached Velocity.</p>
         <p class="frag-actions"><span class="push-btn">Pause agent</span><span class="push-btn">Open in Phantom</span></p>
@@ -83,6 +83,7 @@
         <p class="frag-head">Phantom, devnet</p>
         <p class="frag-big frag-stop">Agent paused</p>
         <p class="frag-sub">One signature: new orders refused on chain and the agent's resting orders cancelled. Your own orders stay open.</p>
+        <a class="frag-link" href="https://explorer.solana.com/tx/4XYa22v87Bt329e4G9zufKJ9hnr7REovKbNscK7dYTRsATrfEpzHAZS28jufGiGnDciwkw1BrDCW1x2ZtW3wqD7T?cluster=devnet">Open the pause in the explorer (Dec 1)</a>
       </div>
     </div>
     <div class="how-slider">
