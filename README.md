@@ -4,16 +4,16 @@
 account: the chain refuses every order past the limits you set, your phone buzzes, and one tap stops the agent.
 Devnet only, so trying it costs nothing.
 
-Start here: **[guardrail-perps.vercel.app/watch.html](https://guardrail-perps.vercel.app/watch.html)**. Type an order an
-agent might send and see the guard's verdict against the demo guard's live devnet limits, then follow the four steps
-from refusal to one-tap stop, each linked to its devnet transaction. Judges: the five-minute path with every limit and
-where it is proven is in [JUDGES.md](JUDGES.md).
+Start here: **[guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)**. Four
+buttons, no wallet: a test agent's runaway order is refused on chain, you see the alert the owner's phone would get, you
+pause the agent, its next order is refused as paused, you resume it. Every step is a real devnet transaction, read back
+from its logs. Judges: the five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
 
 | | Built during the hackathon (Dec 1 to 8) | Built before Dec 1 |
 |---|---|---|
-| What | Guardrail Watch: phone alerts on every refusal, near-cap and pause; the one-tap stop page; the product page | The guard program (11 limits), its tests and replays, the MCP server, the dashboard |
-| Where | `watch/`, `dashboard/stop.*`, `dashboard/watch.*`, `dashboard/preview.js`, setup's alerts step ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)) | `programs/`, `client/`, `mcp/`, `demo/`, everything at tag `pre-hackathon-dec1` |
-| Proof | 31 refusals, 4 alerts on devnet; pause, paused refusal and resume on devnet; one-tap stop in a browser | Below, under "The guard itself" |
+| What | Guardrail Watch: phone alerts on every refusal, near-cap and pause; the one-tap stop page; the product page; the no-wallet live sandbox | The guard program (11 limits), its tests and replays, the MCP server, the dashboard |
+| Where | `watch/`, `dashboard/stop.*`, `dashboard/watch.*`, `dashboard/preview.js`, `dashboard/sandbox*.js`, `sandbox/`, setup's alerts step ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)) | `programs/`, `client/`, `mcp/`, `demo/`, everything at tag `pre-hackathon-dec1` |
+| Proof | 31 refusals, 4 alerts on devnet; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the live site (`notes/sandbox-e2e-devnet.txt`, 29 checks on each signature) | Below, under "The guard itself" |
 
 ## New in the hackathon week (Dec 1 to 8): Guardrail Watch
 

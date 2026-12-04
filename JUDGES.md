@@ -15,6 +15,10 @@ Everything after the tag `pre-hackathon-dec1` is this week's work
 refused or nears a cap, and a one-tap stop. Before this week the guard already refused orders and had a `set_paused`
 instruction; what is new is that the owner hears about it and can stop the agent from a phone.
 
+- Try it live, no wallet, 30 seconds: [watch.html#live](https://guardrail-perps.vercel.app/watch.html#live). Four buttons on a
+  shared sandbox guard whose owner and agent keys the demo server holds: a runaway order refused (G1), the alert the phone
+  would get (written by the watcher's own code), pause, an order refused as paused (G7), resume. Each is a real devnet
+  transaction, read back from its logs before the page shows it (`sandbox/`, `notes/sandbox-e2e-devnet.txt`).
 - One page, no install: [watch.html](https://guardrail-perps.vercel.app/watch.html) (type an order, see the verdict from the live devnet guard).
 - No install, 30 seconds: `node watch/watch.mjs --guard HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg --once` reads the demo guard
   on devnet (no key, no npm install). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app.
