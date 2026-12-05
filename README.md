@@ -13,7 +13,7 @@ refused as paused; you resume it. Every step is a real devnet transaction, read 
 |---|---|---|
 | What | Guardrail Watch: phone alerts on every refusal, near-cap and pause; the one-tap stop page; the product page; the no-wallet live sandbox | The guard program (11 limits), its tests and replays, the MCP server, the dashboard |
 | Where | `watch/`, `dashboard/stop.*`, `dashboard/watch.*`, `dashboard/preview.js`, `dashboard/sandbox*.js`, `sandbox/`, setup's alerts step ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)) | `programs/`, `client/`, `mcp/`, `demo/`, everything at tag `pre-hackathon-dec1` |
-| Proof | 31 refusals, 4 alerts on a fresh devnet guard on Dec 2; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the deployed site (`notes/sandbox-e2e-devnet.txt`: each signature read back from devnet, 47 of 47 checks, including an accepted order resting on Velocity and the pause cancelling it) | Below, under "The guard itself" |
+| Proof | 31 refusals, 4 alerts on a fresh devnet guard on Dec 2; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the deployed site (`notes/sandbox-e2e-devnet.txt`: each signature read back from devnet, two runs, one starting cold, 47 of 47 and 40 of 40 checks, each with an accepted order resting on Velocity and the pause cancelling it) | Below, under "The guard itself" |
 
 ## New in the hackathon week (Dec 1 to 8): Guardrail Watch
 
