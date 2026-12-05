@@ -366,7 +366,7 @@ function alertsBlock(guard) {
     el("p", { className: "note" }, "3. Each alert has a Pause agent button. It opens your stop page, where your wallet signs once to pause the agent and cancel the orders it placed. Bookmark it too: ",
       el("a", { href: a.stopUrl }, "your stop page"), ". Trust only buttons that open this site."),
     el("h3", {}, "No server? Let GitHub Actions run the watcher"),
-    el("p", { className: "note" }, "Free in a public fork and with no keys: GitHub runs the same watcher every 5 minutes at best, and it can start a run late or skip one when busy. 1. ",
+    el("p", { className: "note" }, "Free in a public fork and with no keys: GitHub runs the same watcher every 5 minutes at best and often far less often, since it starts scheduled runs late or skips them when busy. For alerts within seconds, run the watcher yourself as above. 1. ",
       el("a", { href: a.actions.forkUrl, target: "_blank", rel: "noopener noreferrer" }, "Fork the repo"),
       ". 2. In the fork's Settings, Secrets and variables, Actions, add the variable and the secret below. The topic goes in a secret because a public fork's logs are public. 3. In the fork's Actions tab, enable workflows and run watch-my-guard once."),
     el("div", { className: "code-head" }, el("span", { className: "field-name" }, `Variable ${a.actions.variable.name}`), copyButton(() => a.actions.variable.value)),

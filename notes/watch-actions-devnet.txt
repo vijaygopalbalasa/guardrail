@@ -1,0 +1,34 @@
+Guardrail Watch with no server: GitHub Actions (watch-my-guard.yml) watching the sandbox guard on devnet (2026-12-04T12:13:40.041Z)
+The ntfy topic is a repository secret and is redacted here.
+
+[2026-12-04T12:12:40.074Z] the no-server watcher on vijaygopalbalasa/guardrail: workflow watch-my-guard.yml, sandbox https://guardrail-perps.vercel.app
+[2026-12-04T12:12:40.556Z] sandbox guard G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1: trading, 28 refused on chain so far
+[2026-12-04T12:12:41.110Z] ok   the repository variable GUARDRAIL_GUARD is the sandbox guard
+[2026-12-04T12:12:47.490Z] run A started by hand: https://github.com/vijaygopalbalasa/guardrail/actions/runs/47332131264
+[2026-12-04T12:13:04.153Z] ok   run A succeeded
+[2026-12-04T12:13:07.340Z]   run A: sent baseline: No earlier read of this guard to compare with (a first run, or the saved read was lost), so refusals before this read may not have been alerted. On chain now: the agent is trading; 0 orders accepted, 28 refused (G1 order size x17, G7 paused x11); the last: G1 order size, 8 SOL in one order, limit 4 SOL.
+[2026-12-04T12:13:07.340Z]   run A: guard G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1 on https://api.devnet.solana.com: agent trading; 0 orders accepted, 28 refused on chain; 1 alert sent to ntfy
+[2026-12-04T12:13:09.036Z] ok   the sandbox's runaway order, refused on chain by G1 order size: 8 SOL in one order, limit 4 SOL (https://explorer.solana.com/tx/5pEETDfM9Frd22rLCcvbjUbWJmDMQmBkE2yDQSNQqyjzVoZi5ZVNwn6XTui2gZTzj4984QBvcMPJGYzQqtcCJmNW?cluster=devnet)
+[2026-12-04T12:13:15.098Z] run B started by hand: https://github.com/vijaygopalbalasa/guardrail/actions/runs/47332200040
+[2026-12-04T12:13:26.214Z] ok   run B succeeded
+[2026-12-04T12:13:29.519Z]   run B: sent refused G1: Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity.
+[2026-12-04T12:13:29.519Z]   run B: guard G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1 on https://api.devnet.solana.com: agent trading; 0 orders accepted, 29 refused on chain; 1 alert sent to ntfy
+[2026-12-04T12:13:37.665Z] run 47332200040 (workflow_dispatch, 2026-12-04T12:13:10Z): 1 refusal alert https://github.com/vijaygopalbalasa/guardrail/actions/runs/47332200040
+[2026-12-04T12:13:37.665Z] ok   the runs after the order sent exactly one refusal alert between them (1)
+[2026-12-04T12:13:39.310Z] ok   run B's log sends it: "sent refused G1: Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity."
+[2026-12-04T12:13:40.040Z] ntfy topic <topic>, messages since run A started (topic redacted):
+[2026-12-04T12:13:40.040Z]   {"id":"7KPnKNmjbLCJ","time":"2026-12-04T12:12:51.000Z","title":"Guardrail Watch: first read of your guard","message":"No earlier read of this guard to compare with (a first run, or the saved read was lost), so refusals before this read may not have been alerted. On chain now: the agent is trading; 0 orders accepted, 28 refused (G1 order size x17, G7 paused x11); the last: G1 order size, 8 SOL in one order, limit 4 SOL.","click":"https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1","actions":[{"label":"Pause agent","url":"https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1"},{"label":"Open in Phantom","url":"https://phantom.com/ul/browse/https%3A%2F%2Fguardrail-perps.vercel.app%2Fstop.html%3Fguard%3DG5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1?ref=https%3A%2F%2Fguardrail-perps.vercel.app"}],"tags":["warning"]}
+[2026-12-04T12:13:40.040Z]   {"id":"H3LBxGOxcqdZ","time":"2026-12-04T12:13:19.000Z","title":"Guardrail refused your agent (G1)","message":"Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity.","click":"https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1","actions":[{"label":"Pause agent","url":"https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1"},{"label":"Open in Phantom","url":"https://phantom.com/ul/browse/https%3A%2F%2Fguardrail-perps.vercel.app%2Fstop.html%3Fguard%3DG5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1?ref=https%3A%2F%2Fguardrail-perps.vercel.app"}],"tags":["no_entry"]}
+[2026-12-04T12:13:40.040Z] ok   ntfy delivered exactly one refusal alert after the order (1)
+[2026-12-04T12:13:40.040Z] ok   its text names the refusal ("8 SOL in one order, limit 4 SOL") and tapping it opens the guard's stop page
+[2026-12-04T12:13:40.040Z] 8 checks passed, 0 failed
+
+Checked afterwards from the same two runs' public logs (gh run view --log); demo/watch-actions-proof.mjs now makes these checks itself:
+[2026-12-05T00:44:00.926Z] run A found no saved read (cache miss: true), so it sent the first-read alert, then saved its read
+[2026-12-05T00:44:00.927Z] ok   run B compared with run A's saved read: its log says "Cache restored from key: guardrail-watch-G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1-47332131264-1"
+[2026-12-05T00:44:00.927Z] ok   neither run's public log shows the topic; the secret appears only as NOTIFY: ***
+
+Afterwards, on GitHub's schedule (gh run list --event schedule):
+[2026-12-05T00:46:16.925Z] the workflow landed on master at 2026-12-04T12:11:17.000Z (commit eca9329); cron "*/5 * * * *" asks for a run every 5 minutes
+[2026-12-05T00:46:16.925Z] scheduled run at 2026-12-04T20:52:10Z, 521 min after the previous one: success; restored guardrail-watch-G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1-47332200040-1; guard G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1 on https://api.devnet.solana.com: agent trading; 0 orders accepted, 29 refused on chain; 0 alerts sent to ntfy https://github.com/vijaygopalbalasa/guardrail/actions/runs/47422929809
+[2026-12-05T00:46:16.925Z] 1 scheduled run by 2026-12-05T00:46:16.925Z: GitHub ran far fewer than one every 5 minutes. Every run that did come compared with the last saved read.

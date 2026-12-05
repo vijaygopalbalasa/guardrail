@@ -9,8 +9,9 @@
 #                                 logs are public, and GitHub prints variables in them unmasked.
 # Then open the fork's Actions tab, enable workflows, and run watch-my-guard once by hand.
 #
-# Limits: every 5 minutes at best (GitHub's shortest schedule); GitHub can start a scheduled run late or skip it when busy, and
-# turns schedules off in a public repository after 60 days without activity. Each run reads the guard once and compares it with
+# Limits: every 5 minutes at best (GitHub's shortest schedule), and often far less: GitHub starts scheduled runs late or skips
+# them when busy (on the guardrail repository the first scheduled run came over 8 hours after this file was added), and it
+# turns schedules off in a public repository after 60 days without activity. For alerts within seconds, run the watcher yourself. Each run reads the guard once and compares it with
 # the read the last run saved (actions/cache). If that read is gone, the run says so and reports the guard's own on-chain
 # counters instead of guessing. Without the variable and the secret, every run skips with one log line.
 name: watch-my-guard

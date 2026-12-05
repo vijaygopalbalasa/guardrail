@@ -42,13 +42,31 @@ the agent meant a command line. Now the owner's phone hears about it and one tap
   `notes/sandbox-e2e-devnet.txt`).
 - Already there before this week: the `set_paused` instruction itself and the dashboard.
 - Limits: an alert arrives within the polling interval (10 s by default) plus the push service's delivery. The watcher has
-  to run somewhere, normally next to your agent. An ntfy topic is public to anyone who knows its name: pick a long random
+  to run somewhere: next to your agent, or on GitHub Actions with no server (below). An ntfy topic is public to anyone who knows its name: pick a long random
   one, and trust only buttons that open `guardrail-perps.vercel.app`.
 
 ```
 node watch/watch.mjs --guard <your guard address> --notify ntfy:<long-random-topic> --state watch-state.json
 ```
 Then subscribe to the same topic in the ntfy app (Android or iOS).
+
+### No server: let GitHub Actions run the watcher
+
+`.github/workflows/watch-my-guard.yml` runs the same watcher from your fork, free in a public repository and with no keys.
+
+1. Fork this repository.
+2. In the fork, Settings > Secrets and variables > Actions: add the variable `GUARDRAIL_GUARD` (your guard's address) and the
+   secret `GUARDRAIL_NOTIFY` (`ntfy:<a long random topic>`). The topic is a secret because a public fork's Actions logs are
+   public and GitHub prints variables in them unmasked. (The last step of [setup.html](https://guardrail-perps.vercel.app/setup.html) shows both values.)
+3. In the fork's Actions tab, enable workflows and run `watch-my-guard` once.
+
+Each run reads the guard once and compares it with the read the last run saved, so each refusal alerts once. If that saved
+read is lost, the next run says so and reports the guard's on-chain counters instead of guessing. Limits: every 5 minutes at
+best, and often far less: GitHub starts scheduled runs late or skips them when it is busy. On this repository its first
+scheduled run came 8 hours 41 minutes after the workflow was added, and it ran once in the first 12 hours. GitHub also turns
+schedules off after 60 days without activity in the repository. Anyone who knows the topic can read it, so keep it long and
+random. For alerts within seconds, run the watcher yourself, next to your agent. This repository runs it for the sandbox
+guard (`notes/watch-actions-devnet.txt`).
 
 | Try it | Command | What you see |
 |---|---|---|
