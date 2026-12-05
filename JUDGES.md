@@ -30,6 +30,10 @@ instruction; what is new is that the owner hears about it and can stop the agent
   the owner's own order still open); CI step 9 runs the watcher end to end on a local validator.
 - Your own: the last step of [setup.html](https://guardrail-perps.vercel.app/setup.html) gives your guard a topic, the watcher
   command and its stop page.
+- No server: `.github/workflows/watch-my-guard.yml` runs the same watcher from a fork on GitHub Actions, with no keys (a
+  variable `GUARDRAIL_GUARD`, a secret `GUARDRAIL_NOTIFY`; README, "No server"). Proven here on the sandbox guard: a refusal
+  between two runs, exactly one alert (`notes/watch-actions-devnet.txt`). GitHub runs it every 5 minutes at best and often far
+  less: on this repo its first scheduled run came 8 hours 41 minutes after the workflow was added.
 
 ## 1. One minute, nothing to install
 
