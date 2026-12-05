@@ -109,3 +109,31 @@ export function stepView(action, status, body) {
   }
   return v;
 }
+
+/** What the guard's live state says about a press whose answer was lost: what to show, or that it did not happen. */
+function lostView(word, g) {
+  const notes = word === "Paused" ? [g.agentOpenOrders ? `Velocity still lists ${orders(g.agentOpenOrders)} the agent placed.` : "The agent has no orders open on Velocity."] : [];
+  return {
+    tone: "ok", verdict: `${word}: read from devnet just now. The answer to your press was lost on the way, but the guard reads ${word.toLowerCase()}.`,
+    notes, words: [], velocityWords: [], link: word === "Paused" && g.pausedBy ? { href: g.pausedBy.explorer, text: "Open the pause transaction on devnet" } : null,
+    meta: "", alert: null, alertTitles: [], down: false,
+  };
+}
+
+/**
+ * A press got no answer (the connection dropped, or no reply in time): it may or may not have reached the sandbox. Given
+ * a fresh status read, either the guard already shows the result ({ kind: "done", view }), or it did not happen and is
+ * safe to send once more ({ kind: "retry" }: pause and resume are only sent when they change something, and an agent order
+ * again is another refusal or replaces the resting one), or the sandbox cannot be read at all ({ kind: "down" }).
+ */
+export function recoveryPlan(action, status, body) {
+  if (status !== 200 || !body?.ok || !body.guard) return { kind: "down" };
+  if (action === "pause" && body.guard.paused) return { kind: "done", view: lostView("Paused", body.guard) };
+  if (action === "resume" && !body.guard.paused) return { kind: "done", view: lostView("Trading", body.guard) };
+  return { kind: "retry" };
+}
+
+/** After a 409 (nothing sent, because of the guard's real state), the step that makes sense next. */
+export function nextAfterRefusal(action) {
+  return { "in-limit-order": "resume", "order-while-paused": "pause", pause: "order-while-paused", resume: "runaway" }[action] ?? "runaway";
+}

@@ -2,7 +2,7 @@
 // a shared sandbox guard whose owner and agent keys it holds. Each step shows the transaction, the guard's own words from
 // its logs and, for the runaway order, the alert the watcher writes for the owner's phone, whose Pause agent button runs step 3
 // here. Rendering uses textContent only.
-import { cardActions, stateLine, stepView } from "./sandbox-view.js?v=3";
+import { cardActions, nextAfterRefusal, recoveryPlan, stateLine, stepView } from "./sandbox-view.js?v=4";
 
 const API = "/api/sandbox";
 const ORDER = ["runaway", "in-limit-order", "pause", "order-while-paused", "resume"];
@@ -120,6 +120,33 @@ async function press(action, li, from = null) {
     li.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
   }
   out.replaceChildren(el("p", "out-wait", "Signing and sending on Solana devnet, then reading the guard's logs back. Usually 2 to 5 seconds."));
+  let res = await sendOnce(action, out);
+  let v = null;
+  if (res.status === 0) {
+    // No answer came back: the press may or may not have reached the sandbox. Read the guard on devnet before saying
+    // anything, and send again only what did not happen.
+    out.replaceChildren(el("p", "out-wait", "No answer came back. Reading the guard on devnet to see whether it happened..."));
+    const st = await call("status");
+    const plan = recoveryPlan(action, st.status, st.body);
+    if (plan.kind === "done") { v = plan.view; res = { status: 200, body: st.body, ms: st.ms }; }
+    else if (plan.kind === "retry") {
+      out.replaceChildren(el("p", "out-wait", "It did not happen, so the page sends it once more..."));
+      res = await sendOnce(action, out);
+    }
+  }
+  btn.textContent = label;
+  if (from) from.textContent = fromLabel;
+  v ??= stepView(action, res.status, res.body);
+  render(li, v, res.ms);
+  if (res.body?.guard) showState(res.body.guard, res.body.autoResumed);
+  down(v.down);
+  if (res.body?.ok) { li.classList.add("is-done"); setNext(ORDER[(ORDER.indexOf(action) + 1) % ORDER.length]); }
+  else if (res.status === 409) setNext(nextAfterRefusal(action));
+  setBusy(false);
+}
+
+/** One press sent, waiting out the 4 s limit once if the sandbox asks. */
+async function sendOnce(action, out) {
   let res = await call(action);
   if (res.status === 429) {
     const wait = Math.min(Number(res.body.retryAfterMs) || 4_000, 6_000);
@@ -127,15 +154,7 @@ async function press(action, li, from = null) {
     await new Promise((r) => setTimeout(r, wait + 300));
     res = await call(action);
   }
-  btn.textContent = label;
-  if (from) from.textContent = fromLabel;
-  const v = stepView(action, res.status, res.body);
-  render(li, v, res.ms);
-  if (res.body?.guard) showState(res.body.guard, res.body.autoResumed);
-  down(v.down);
-  if (res.body?.ok) { li.classList.add("is-done"); setNext(ORDER[(ORDER.indexOf(action) + 1) % ORDER.length]); }
-  else if (res.status === 409) setNext(action === "in-limit-order" ? "resume" : "pause");
-  setBusy(false);
+  return res;
 }
 
 async function refresh() {

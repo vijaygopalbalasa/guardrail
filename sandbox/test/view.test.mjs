@@ -2,7 +2,7 @@
 // real ones from a devnet run (out/sandbox-e2e-local.txt). Run: node --test sandbox/test/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardActions, inMinutes, stateLine, stepView } from "../../dashboard/sandbox-view.js";
+import { cardActions, inMinutes, nextAfterRefusal, recoveryPlan, stateLine, stepView } from "../../dashboard/sandbox-view.js";
 
 const guard = (over = {}) => ({
   address: "G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1", paused: false, resumesInSeconds: null, refusedTotal: 2,
@@ -124,4 +124,30 @@ test("pause: the cancelled order is named only after Velocity no longer lists it
   assert.deepEqual(v.velocityWords, ["Instruction: CancelOrdersByIds"]);
   const open = stepView("pause", 200, { ...base, cancelled: [], stillOpen: [7] });
   assert.match(open.notes.join(" "), /Velocity still lists the agent's order 7 after the transaction/);
+});
+
+test("a lost answer: the page reads devnet before saying anything, and sends again only what did not happen", () => {
+  const pausedBy = { signature: "5A6E", explorer: "https://explorer.solana.com/tx/5A6E?cluster=devnet" };
+  const paused = { ok: true, guard: guard({ paused: true, pausedBy, agentOpenOrders: 0 }) };
+  const trading = { ok: true, guard: guard({ paused: false, pausedBy: null }) };
+  assert.deepEqual(recoveryPlan("pause", 200, trading), { kind: "retry" }, "not paused: the pause did not happen, send it again");
+  const done = recoveryPlan("pause", 200, paused);
+  assert.equal(done.kind, "done");
+  assert.equal(done.view.tone, "ok");
+  assert.equal(done.view.verdict, "Paused: read from devnet just now. The answer to your press was lost on the way, but the guard reads paused.");
+  assert.deepEqual(done.view.link, { href: pausedBy.explorer, text: "Open the pause transaction on devnet" });
+  assert.match(done.view.notes.join(" "), /The agent has no orders open on Velocity\./);
+  assert.deepEqual(recoveryPlan("resume", 200, paused), { kind: "retry" });
+  const resumed = recoveryPlan("resume", 200, trading);
+  assert.equal(resumed.kind, "done");
+  assert.equal(resumed.view.verdict, "Trading: read from devnet just now. The answer to your press was lost on the way, but the guard reads trading.");
+  for (const a of ["runaway", "in-limit-order", "order-while-paused"]) assert.deepEqual(recoveryPlan(a, 200, trading), { kind: "retry" }, a);
+  assert.deepEqual(recoveryPlan("pause", 0, { ok: false, error: "Could not reach the sandbox server." }), { kind: "down" });
+});
+
+test("after a 409 the next step follows the chain's real state", () => {
+  assert.equal(nextAfterRefusal("in-limit-order"), "resume");
+  assert.equal(nextAfterRefusal("order-while-paused"), "pause");
+  assert.equal(nextAfterRefusal("pause"), "order-while-paused");
+  assert.equal(nextAfterRefusal("resume"), "runaway");
 });

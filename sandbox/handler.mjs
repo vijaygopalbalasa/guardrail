@@ -123,9 +123,10 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
     if (!ctx.guard.paused) return null;
     let last;
     try { last = await chain.lastPause(k.owner.publicKey, ctx.a.guard); } catch { return { pausedAt: null }; }
-    if (!last || !last.paused || !last.at) return { pausedAt: null };
+    if (!last || !last.paused) return { pausedAt: null };
+    if (!last.at) return { pausedAt: null, signature: last.signature };
     const left = AUTO_RESUME_AFTER_MS - (now() - last.at);
-    return { pausedAt: last.at, resumesInSeconds: Math.max(0, Math.ceil(left / 1000)), resumesOnNextAction: left <= 0 };
+    return { pausedAt: last.at, signature: last.signature, resumesInSeconds: Math.max(0, Math.ceil(left / 1000)), resumesOnNextAction: left <= 0 };
   }
 
   /** Inside a write (the lock is held): if the guard has been paused over 3 minutes, resume it first. */
@@ -154,6 +155,8 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
       pausedSince: g.paused && pause?.pausedAt ? new Date(pause.pausedAt).toISOString() : null,
       resumesInSeconds: g.paused && pause?.resumesInSeconds !== undefined ? pause.resumesInSeconds : null,
       resumesOnNextAction: g.paused ? pause?.resumesOnNextAction === true : false,
+      // The owner's pause transaction, so a page that lost an answer can still link it.
+      pausedBy: g.paused && pause?.signature ? { signature: pause.signature, explorer: explorerTx(pause.signature) } : null,
       refusedTotal: Object.values(refusedByRule).reduce((x, y) => x + y, 0), refusedByRule, acceptedCount: Number(g.acceptedCount),
       lastRefusal: rule ? { rule: `G${rule}`, name: RULES[rule] ?? `rule ${rule}`, text: measure(rule, lr.value, lr.cap, Number(lr.reason)) || REASONS[Number(lr.reason)] || "" } : null,
       limits: { orderSol: sol(l.maxOrderBase), exposureSol: sol(l.markets.find((m) => Number(m.marketIndex) === 0)?.maxExposureBase ?? 0n), dailyNotional: usd(l.dailyNotionalCap), bandPct: l.priceBandBps / 100, leverageX: l.maxLeverageBps / 10_000 },
@@ -242,9 +245,12 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
 
     async pause(k) {
       const ctx = await load(k);
-      needFees(ctx, "owner");
       // The stop page's transaction: set_paused(true), plus Velocity's cancel_orders_by_ids for the orders the agent placed.
       const ids = agentOrderIds(ctx.guard, ctx.user);
+      if (ctx.guard.paused && !ids.length) {
+        throw new HttpError(409, "The agent is already paused and has no orders open to cancel, so nothing was sent.", { guard: guardView(ctx, await pauseInfo(k, ctx)) });
+      }
+      needFees(ctx, "owner");
       const pauseIx = setPausedIx(k.owner.publicKey, ctx.a.guard, true);
       let r, cancelled = ids, note = null;
       try {
@@ -262,7 +268,7 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
       const open = new Set(after.user.orders.map((o) => o.orderId));
       const stillOpen = ids.filter((id) => open.has(id));
       cancelled = cancelled.filter((id) => !open.has(id));
-      return { action: "pause", tx: txView(r), words: guardWords(r.logs), velocityWords: velocityWords(r.logs), cancelled, stillOpen, note, alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after, { pausedAt: (r.blockTime ?? Math.floor(now() / 1000)) * 1000, resumesInSeconds: AUTO_RESUME_AFTER_MS / 1000, resumesOnNextAction: false }) };
+      return { action: "pause", tx: txView(r), words: guardWords(r.logs), velocityWords: velocityWords(r.logs), cancelled, stillOpen, note, alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after, { pausedAt: (r.blockTime ?? Math.floor(now() / 1000)) * 1000, signature: r.signature, resumesInSeconds: AUTO_RESUME_AFTER_MS / 1000, resumesOnNextAction: false }) };
     },
 
     async "order-while-paused"(k) {
@@ -281,6 +287,7 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
 
     async resume(k) {
       const ctx = await load(k);
+      if (!ctx.guard.paused) throw new HttpError(409, "The agent is already trading, so there is nothing to resume and nothing was sent.", { guard: guardView(ctx) });
       needFees(ctx, "owner");
       const r = await chain.send([setPausedIx(k.owner.publicKey, ctx.a.guard, false)], k.owner);
       onLanded(r, () => pausedSaid(r.logs, false));

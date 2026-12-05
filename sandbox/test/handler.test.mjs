@@ -220,7 +220,7 @@ test("rate limit: a write cut off mid-way does not hold the lock forever; it exp
   assert.equal(blocked.status, 429);
   assert.match(blocked.body.error, /still on its way/);
   clock.t += 70_000;
-  assert.equal((await post("resume", { ip: "198.51.100.22" })).status, 200);
+  assert.equal((await post("runaway", { ip: "198.51.100.22" })).status, 200);
 });
 
 test("status is read-only: it never sends a transaction, even after 3 minutes paused; it says the next action resumes it", async () => {
@@ -419,4 +419,43 @@ test("out of fees: a key without devnet SOL sends nothing and says so", async ()
   assert.equal(r.status, 503);
   assert.match(r.body.error, /agent key is out of devnet SOL/);
   assert.equal(sends(dev), 0);
+});
+
+test("resume when the agent is already trading sends nothing and says so, so step 5 agrees with the chain", async () => {
+  const { post, dev } = await setup();
+  const r = await post("resume");
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /already trading/);
+  assert.equal(r.body.guard.paused, false);
+  assert.equal(sends(dev), 0);
+});
+
+test("pause when already paused sends nothing unless the agent has orders open, which it then cancels (as the stop page does)", async () => {
+  const { post, dev, clock } = await setup();
+  const sig = dev.pastPause(60_000);
+  const r = await post("pause");
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /already paused/);
+  assert.equal(r.body.guard.pausedBy.signature, sig);
+  assert.equal(sends(dev), 0);
+  dev.state.orders.push({ id: 55, size: 100_000_000n, price: 90_000_000n });
+  dev.state.placed.push(55);
+  clock.t += WRITE_GAP_MS;
+  const c = await post("pause");
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  assert.deepEqual(c.body.cancelled, [55]);
+  assert.equal(c.body.guard.paused, true);
+});
+
+test("status names the pause transaction while paused, so a page that lost an answer can still link it", async () => {
+  const { call, post, dev, clock } = await setup();
+  const sig = dev.pastPause(60_000);
+  const r = await call("GET");
+  assert.deepEqual(r.body.guard.pausedBy, { signature: sig, explorer: `https://explorer.solana.com/tx/${sig}?cluster=devnet` });
+  clock.t += WRITE_GAP_MS;
+  await post("resume");
+  clock.t += 2_000;
+  assert.equal((await call("GET")).body.guard.pausedBy, null, "no pause transaction while trading");
+  const p = await (async () => { clock.t += WRITE_GAP_MS; return post("pause"); })();
+  assert.equal(p.body.guard.pausedBy.signature, p.body.tx.signature, "the pause reply names its own transaction");
 });
