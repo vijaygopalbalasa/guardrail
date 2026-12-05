@@ -92,7 +92,7 @@ const sigOk = (message, sig, key) => verify(null, message, createPublicKey({ key
 /**
  * fakeDevnet({ owner, agent, clock }) -> { fetchImpl, state, calls, sent }.
  * `clock.t` is the test's time in ms (the handler's `now`); block times follow it.
- * state.fail: { down, http429: n, sendError, hangOnce, txErr, noEvent, mismatch, noLogs, statusNever, sigsError, genesis, failIf(tx) }.
+ * state.fail: { down, http429: n, sendError, hold: { reached(), until }, txErr, noEvent, mismatch, noLogs, statusNever, sigsError, genesis, failIf(tx) }.
  */
 export async function fakeDevnet({ owner, agent, clock, oraclePrice = 91_390_000n }) {
   const a = await addressesFor(owner);
@@ -177,7 +177,8 @@ export async function fakeDevnet({ owner, agent, clock, oraclePrice = 91_390_000
       }
       case "getLatestBlockhash": return { context: { slot: s.slot }, value: { blockhash: b58encode(randomBytes(32)), lastValidBlockHeight: s.slot + 150 } };
       case "sendTransaction": {
-        if (f.hangOnce) { f.hangOnce = false; return new Promise(() => {}); } // never answers, like a cut-off invocation
+        // A held send: the test learns it got this far (reached) and decides when it goes on (until, or never).
+        if (f.hold) { const h = f.hold; f.hold = null; h.reached(); await h.until; }
         const t = parseTx(Buffer.from(params[0], "base64"));
         if (!t.sigs.every((sg, i) => sigOk(t.message, sg, t.keys[i]))) throw { code: -32003, message: "Transaction signature verification failure" };
         if (f.sendError) throw { code: -32002, message: "Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1", data: { logs: ["Program log: simulated failure"] } };

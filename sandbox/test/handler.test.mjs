@@ -168,15 +168,25 @@ test("rate limit: one write per 4 s per IP and per instance; reads never wait; a
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 429]);
 });
 
+/** Holds the next transaction send until release() is called (never, if it is not): { reached, release }. */
+function holdNextSend(dev) {
+  let release;
+  const until = new Promise((r) => { release = r; });
+  const reached = new Promise((r) => { dev.state.fail.hold = { reached: r, until }; });
+  return { reached, release };
+}
+
 test("rate limit: a write still on its way blocks the next one even after 4 s", async () => {
   const { post, clock, dev } = await setup();
-  let second = null;
-  // While the first transaction is being sent, 5 s pass and another visitor presses.
-  dev.state.fail.failIf = () => { if (!second) { clock.t += WRITE_GAP_MS + 1000; second = post("pause", { ip: "198.51.100.9" }); } return false; };
-  assert.equal((await post("runaway", { ip: "198.51.100.8" })).status, 200);
-  const r = await second;
+  const hold = holdNextSend(dev);
+  const first = post("runaway", { ip: "198.51.100.8" });
+  await hold.reached; // the first write is sending its transaction and holds the lock
+  clock.t += WRITE_GAP_MS + 1000; // 5 s pass, and another visitor presses
+  const r = await post("pause", { ip: "198.51.100.9" });
   assert.equal(r.status, 429);
   assert.match(r.body.error, /still on its way to devnet/);
+  hold.release();
+  assert.equal((await first).status, 200);
   assert.equal(sends(dev), 1);
 });
 
@@ -184,9 +194,9 @@ test("rate limit: a write cut off mid-way does not hold the lock forever; it exp
   const { post, clock, dev } = await setup();
   assert.equal((await post("runaway", { ip: "198.51.100.20" })).status, 200);
   clock.t += WRITE_GAP_MS;
-  dev.state.fail.hangOnce = true;
-  post("pause", { ip: "198.51.100.21" }); // never answers: the platform would cut this invocation off
-  for (let i = 0; i < 200 && sends(dev) < 2; i++) await new Promise((r) => setImmediate(r));
+  const hold = holdNextSend(dev); // never released: the platform would cut this invocation off
+  post("pause", { ip: "198.51.100.21" });
+  await hold.reached;
   assert.equal(sends(dev), 2, "the hanging write got as far as sending");
   clock.t += 10_000;
   const blocked = await post("resume", { ip: "198.51.100.22" });
