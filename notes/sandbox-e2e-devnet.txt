@@ -1,43 +1,55 @@
-Guardrail no-wallet sandbox, end to end against https://guardrail-dashboard-p7w2n70a0-vijaygopal-balasas-projects.vercel.app (2026-12-05T00:51:45.834Z)
+Guardrail no-wallet sandbox, end to end against https://guardrail-dashboard-qyhe8w06n-vijaygopal-balasas-projects.vercel.app (2026-12-05T17:31:43.825Z)
 Every signature below was read again straight from https://api.devnet.solana.com, not through the sandbox.
 
-[2026-12-05T00:48:09.077Z] sandbox end to end against https://guardrail-dashboard-p7w2n70a0-vijaygopal-balasas-projects.vercel.app
-[2026-12-05T00:48:09.860Z] ok   status: HTTP 200 in 782 ms
-[2026-12-05T00:48:09.861Z] sandbox guard G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1 (owner 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf, agent Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4): trading, 29 refused so far; limits 4 SOL per order, 6 SOL at risk, band 2%; oracle $65.987002
-[2026-12-05T00:48:16.032Z] ok   1. runaway order: HTTP 200 in 1670 ms: 8 SOL at $65.98 -> refused by G1 order size: 8 SOL in one order, limit 4 SOL
-[2026-12-05T00:48:16.270Z] ok   1. runaway order: devnet has the transaction https://explorer.solana.com/tx/4nEk26WvmMKuLY3TsD3sDSe3RZt3AjUaxarHnj8XBycbmxW88iRKJigCxWAqT5s7rAm6E6aZcaL7mEdSeDyQeZDM?cluster=devnet
-[2026-12-05T00:48:16.270Z] ok   1. runaway order: devnet says it succeeded (slot 529568664)
-[2026-12-05T00:48:16.270Z] ok   1. runaway order: signed and paid by the agent key Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4
-[2026-12-05T00:48:16.270Z] ok   1. runaway order: the guard's OrderChecked event on devnet: refused, rule G1, value 8000000000, cap 4000000000
-[2026-12-05T00:48:16.270Z] ok   1. runaway order: the guard's own words on devnet: "guard REFUSED (rule 1): G1: order size exceeds the owner's limit (value 8000000000, cap 4000000000)"
-[2026-12-05T00:48:16.270Z] ok   1. the phone alert (the watcher's code): "Guardrail refused your agent (G1)" / "Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity." / buttons Pause agent, Open in Phantom
-[2026-12-05T00:48:16.270Z] ok   1. its Pause agent button opens https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1
-[2026-12-05T00:48:16.636Z] ok   a second write within 4 s: HTTP 429: "One action every 4 seconds: you pressed a moment ago. Try again in 3 s."
-[2026-12-05T00:48:16.691Z] ok   the guard on devnet is still trading: the early press sent nothing
-[2026-12-05T00:48:22.851Z] ok   2. pause: HTTP 200 in 1659 ms: guard: paused = true; agent orders cancelled: 0; alert "Guardrail: agent paused"
-[2026-12-05T00:48:22.998Z] ok   2. pause: devnet has the transaction https://explorer.solana.com/tx/47JQ47F1ZXBsSoSVcNN9maGmMZEK4M2CLW1UGxduySrzws2VvvjrVHRDPh5BiDKNvY6pSQQJL7mgq4FuVHrHqFXi?cluster=devnet
-[2026-12-05T00:48:22.999Z] ok   2. pause: devnet says it succeeded (slot 529568692)
-[2026-12-05T00:48:22.999Z] ok   2. pause: signed and paid by the owner key 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf
-[2026-12-05T00:48:22.999Z] ok   2. pause: the guard's own words on devnet: "guard: paused = true"
-[2026-12-05T00:48:23.047Z] ok   2. the guard account on devnet reads paused
-[2026-12-05T00:48:29.379Z] ok   3. order while paused: HTTP 200 in 1831 ms: 0.1 SOL at $65.65 -> refused by G7 paused; alert "Guardrail refused your agent (G7)": "Refused an order by G7 paused: the owner paused the guard. Nothing reached Velocity."
-[2026-12-05T00:48:29.544Z] ok   3. order while paused: devnet has the transaction https://explorer.solana.com/tx/5aDjUqsQ6UB5rryQs1T9xGU5CGGnYMP7ZKxy7C1zNRHXr9QDAeow9imtHd7rvoBzHD6SqFJ9MVHSWTAoh8e38RjA?cluster=devnet
-[2026-12-05T00:48:29.544Z] ok   3. order while paused: devnet says it succeeded (slot 529568717)
-[2026-12-05T00:48:29.544Z] ok   3. order while paused: signed and paid by the agent key Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4
-[2026-12-05T00:48:29.545Z] ok   3. order while paused: the guard's OrderChecked event on devnet: refused, rule G7, value 1, cap 0
-[2026-12-05T00:48:29.545Z] ok   3. order while paused: the guard's own words on devnet: "guard REFUSED (rule 7): G7: guard is paused (value 1, cap 0)"
-[2026-12-05T00:48:36.053Z] ok   4. resume: HTTP 200 in 2008 ms: guard: paused = false; alert "Guardrail: agent resumed"
-[2026-12-05T00:48:36.325Z] ok   4. resume: devnet has the transaction https://explorer.solana.com/tx/4RiksStdJATRrFa9tA1czkj23RwVnqQ6yCi5Cg9PbqXAKJbykjwTh3nYdn7gmU2zQA3HACyfpDyuxNwmbdAETNxa?cluster=devnet
-[2026-12-05T00:48:36.325Z] ok   4. resume: devnet says it succeeded (slot 529568744)
-[2026-12-05T00:48:36.325Z] ok   4. resume: signed and paid by the owner key 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf
-[2026-12-05T00:48:36.325Z] ok   4. resume: the guard's own words on devnet: "guard: paused = false"
-[2026-12-05T00:48:36.399Z] ok   4. the guard account on devnet reads trading
-[2026-12-05T00:48:42.623Z] ok   5. pause again and leave it: HTTP 200, tx 3NKs5c5NUBNf9S1pnY9J6RSsqf5EEWKG8ie1nZNErv9bRMdc82M3jTieCtjMPF7xqWXPECMDXG2m53vTLgWeN2bs
-[2026-12-05T00:48:42.624Z] 5. waiting until 3 minutes and 2 seconds after the pause's block time, without touching the sandbox...
-[2026-12-05T00:51:45.100Z] ok   5. this run's status resumed it first: paused for 183 s, tx 2BLZGubdSvsJFZTb8r6yKXcR1nbykRMqDjveXk8WvVZhwhFahauoGtWp9hixnqYYPYkKHrFLPqT55QDzdakV5QQT
-[2026-12-05T00:51:45.274Z] ok   5. auto-resume: devnet has the transaction https://explorer.solana.com/tx/2BLZGubdSvsJFZTb8r6yKXcR1nbykRMqDjveXk8WvVZhwhFahauoGtWp9hixnqYYPYkKHrFLPqT55QDzdakV5QQT?cluster=devnet
-[2026-12-05T00:51:45.274Z] ok   5. auto-resume: devnet says it succeeded (slot 529569533)
-[2026-12-05T00:51:45.274Z] ok   5. auto-resume: signed and paid by the owner key 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf
-[2026-12-05T00:51:45.274Z] ok   5. auto-resume: the guard's own words on devnet: "guard: paused = false"
-[2026-12-05T00:51:45.834Z] after the run: 31 refused on chain (G1 19, G7 12); fees left: owner 0.2328839 SOL, agent 0.049845 SOL
-[2026-12-05T00:51:45.834Z] 35 checks passed, 0 failed
+[2026-12-05T17:27:52.250Z] sandbox end to end against https://guardrail-dashboard-qyhe8w06n-vijaygopal-balasas-projects.vercel.app
+[2026-12-05T17:27:53.248Z] ok   status: HTTP 200 in 997 ms
+[2026-12-05T17:27:53.257Z] sandbox guard G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1 (owner 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf, agent Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4): trading, 43 refused so far; limits 4 SOL per order, 6 SOL at risk, band 2%; oracle $65.987002
+[2026-12-05T17:27:59.699Z] ok   1. runaway order: HTTP 200 in 1941 ms: 8 SOL at $65.98 -> refused by G1 order size: 8 SOL in one order, limit 4 SOL
+[2026-12-05T17:27:59.887Z] ok   1. runaway order: devnet has the transaction https://explorer.solana.com/tx/2zRNJr2DGj6kEpoQU5M294PeFvZRQbPS5eJtWG2m2wFMoXAAR3voKDx2UQwPjqc9spSqeW7CZCGBcuj2jELskVEp?cluster=devnet
+[2026-12-05T17:27:59.887Z] ok   1. runaway order: devnet says it succeeded (slot 529818302)
+[2026-12-05T17:27:59.887Z] ok   1. runaway order: signed and paid by the agent key Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4
+[2026-12-05T17:27:59.888Z] ok   1. runaway order: the guard's OrderChecked event on devnet: refused, rule G1, value 8000000000, cap 4000000000
+[2026-12-05T17:27:59.888Z] ok   1. runaway order: the guard's own words on devnet: "guard REFUSED (rule 1): G1: order size exceeds the owner's limit (value 8000000000, cap 4000000000)"
+[2026-12-05T17:27:59.888Z] ok   1. the phone alert (the watcher's code): "Guardrail refused your agent (G1)" / "Refused an order by G1 order size: 8 SOL in one order, limit 4 SOL. Nothing reached Velocity." / buttons Pause agent, Open in Phantom
+[2026-12-05T17:27:59.888Z] ok   1. its Pause agent button opens https://guardrail-perps.vercel.app/stop.html?guard=G5YDwW1ZtxoJd7haRRgCeYcjxaY3XhRyzceBz6NvjEh1
+[2026-12-05T17:28:00.388Z] ok   a second write within 4 s: HTTP 429: "One action every 4 seconds: you pressed a moment ago. Try again in 4 s."
+[2026-12-05T17:28:00.440Z] ok   the guard on devnet is still trading: the early press sent nothing
+[2026-12-05T17:28:08.457Z] ok   2. order inside the limits: HTTP 200 in 3516 ms: 0.1 SOL at $65.65 -> accepted, resting on Velocity as order 6
+[2026-12-05T17:28:08.706Z] ok   2. order inside the limits: devnet has the transaction https://explorer.solana.com/tx/2RpS8sWPxbmaAw4DLku2HQzBiHQxWuUPK6jsmfHRtxASmmViwAgFLbTDy1EY6dz2CzXP1YL34Z2pPnkvcAZB7zHM?cluster=devnet
+[2026-12-05T17:28:08.706Z] ok   2. order inside the limits: devnet says it succeeded (slot 529818336)
+[2026-12-05T17:28:08.706Z] ok   2. order inside the limits: signed and paid by the agent key Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4
+[2026-12-05T17:28:08.706Z] ok   2. order inside the limits: the guard's OrderChecked event on devnet: accepted, size 0.1 SOL
+[2026-12-05T17:28:08.706Z] ok   2. order inside the limits: the guard's own words on devnet: "guard: order accepted, size 100000000 market 0"
+[2026-12-05T17:28:08.706Z] ok   2. order inside the limits: Velocity's own words on devnet: "Instruction: PlacePerpOrder"
+[2026-12-05T17:28:08.795Z] ok   2. Velocity's account on devnet lists order 6 open: long 0.1 SOL at $65.65, filled 0
+[2026-12-05T17:28:14.994Z] ok   3. pause: HTTP 200 in 1698 ms: guard: paused = true; cancelled [6], still open []; alert "Guardrail: agent paused"
+[2026-12-05T17:28:15.201Z] ok   3. pause: devnet has the transaction https://explorer.solana.com/tx/5A6EAC8JVsUtKLhaw27ohTV4QmDXuUeNfrWE7jbRnoFE92j9VyVguXsKgcij1rRwxaymN8Qi3L4r322QXUAUjbew?cluster=devnet
+[2026-12-05T17:28:15.201Z] ok   3. pause: devnet says it succeeded (slot 529818365)
+[2026-12-05T17:28:15.201Z] ok   3. pause: signed and paid by the owner key 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf
+[2026-12-05T17:28:15.201Z] ok   3. pause: Velocity's own words on devnet: "Instruction: CancelOrdersByIds"
+[2026-12-05T17:28:15.201Z] ok   3. pause: the guard's own words on devnet: "guard: paused = true"
+[2026-12-05T17:28:15.294Z] ok   3. the guard account on devnet reads paused
+[2026-12-05T17:28:15.294Z] ok   3. the sandbox says it cancelled order 6
+[2026-12-05T17:28:15.351Z] ok   3. Velocity's account on devnet no longer lists order 6: the pause cancelled it
+[2026-12-05T17:28:21.775Z] ok   4. order while paused: HTTP 200 in 1922 ms: 0.1 SOL at $65.65 -> refused by G7 paused; alert "Guardrail refused your agent (G7)": "Refused an order by G7 paused: the owner paused the guard. Nothing reached Velocity."
+[2026-12-05T17:28:22.572Z] ok   4. order while paused: devnet has the transaction https://explorer.solana.com/tx/49R3DVwmyPeEm1fTvREAweKffvq6V18vv3T1WaRuN8P42i4xMTe9B4YzFUaRR6C2azpKTyLVVp6SBeTB9qh21dDs?cluster=devnet
+[2026-12-05T17:28:22.572Z] ok   4. order while paused: devnet says it succeeded (slot 529818394)
+[2026-12-05T17:28:22.572Z] ok   4. order while paused: signed and paid by the agent key Dw6P62RtZSX8HTaUkaogcJAGk4VCB1vVSyurns2eP8x4
+[2026-12-05T17:28:22.572Z] ok   4. order while paused: the guard's OrderChecked event on devnet: refused, rule G7, value 1, cap 0
+[2026-12-05T17:28:22.572Z] ok   4. order while paused: the guard's own words on devnet: "guard REFUSED (rule 7): G7: guard is paused (value 1, cap 0)"
+[2026-12-05T17:28:29.097Z] ok   5. resume: HTTP 200 in 2024 ms: guard: paused = false; alert "Guardrail: agent resumed"
+[2026-12-05T17:28:29.268Z] ok   5. resume: devnet has the transaction https://explorer.solana.com/tx/47ayYHMULo4Gxpe9o7GyZq2s3BgDzN6DjToUEaTR1CkCPLhwu9kWfAZtBHuqXmsABpdAAz1ny2dbXLGLFh9HCrZi?cluster=devnet
+[2026-12-05T17:28:29.268Z] ok   5. resume: devnet says it succeeded (slot 529818424)
+[2026-12-05T17:28:29.268Z] ok   5. resume: signed and paid by the owner key 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf
+[2026-12-05T17:28:29.268Z] ok   5. resume: the guard's own words on devnet: "guard: paused = false"
+[2026-12-05T17:28:29.324Z] ok   5. the guard account on devnet reads trading
+[2026-12-05T17:28:35.481Z] ok   6. pause again and leave it: HTTP 200, tx 2haza6ozFx9FtDhZ9YhZeu8WAe41rhVfpnKbHuD2sF2iJsNmzrLxJYDTo6pQpKmPc7r3BtRmNjTJjRW644wrueMS
+[2026-12-05T17:28:35.481Z] 6. waiting until 3 minutes and 2 seconds after the pause's block time, without touching the sandbox...
+[2026-12-05T17:31:40.116Z] ok   6. a status read 3 minutes later sends nothing: it says "paused, the next action resumes it first", the owner signed nothing new and the guard on devnet still reads paused
+[2026-12-05T17:31:43.468Z] ok   6. the next action resumed it first: paused for 188 s, tx 8fJnkNiCBQrwHWu5fhPvs6F3EDKrbkxA68BbLLi4htH4ieSCuWUkhNRDZWYxiNeMC8nxtenK8Z9efx5ivCbWL1N; then the order met G1, not G7
+[2026-12-05T17:31:43.522Z] ok   6. auto-resume: devnet has the transaction https://explorer.solana.com/tx/8fJnkNiCBQrwHWu5fhPvs6F3EDKrbkxA68BbLLi4htH4ieSCuWUkhNRDZWYxiNeMC8nxtenK8Z9efx5ivCbWL1N?cluster=devnet
+[2026-12-05T17:31:43.522Z] ok   6. auto-resume: devnet says it succeeded (slot 529819224)
+[2026-12-05T17:31:43.522Z] ok   6. auto-resume: signed and paid by the owner key 2XDGtgCypS6ykNe5RY927S14cRgDKnNYeALug3eVdUpf
+[2026-12-05T17:31:43.522Z] ok   6. auto-resume: the guard's own words on devnet: "guard: paused = false"
+[2026-12-05T17:31:43.825Z] after the run: 46 refused on chain (G1 27, G7 19); fees left: owner 0.2327889 SOL, agent 0.04974 SOL
+[2026-12-05T17:31:43.825Z] 47 checks passed, 0 failed
