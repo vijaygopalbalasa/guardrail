@@ -4,16 +4,16 @@
 account: the chain refuses every order past the limits you set, your phone buzzes, and one tap stops the agent.
 Devnet only, so trying it costs nothing.
 
-Start here: **[guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)**. Four
-buttons, no wallet: a test agent's runaway order is refused on chain, you see the alert the owner's phone would get, you
-pause the agent, its next order is refused as paused, you resume it. Every step is a real devnet transaction, read back
-from its logs. Judges: the five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
+Start here: **[guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)**. Five
+buttons, no wallet: a test agent's runaway order is refused on chain and you see the alert the owner's phone would get; an
+order inside the limits is accepted and rests on Velocity; you pause the agent, which cancels that order; its next order is
+refused as paused; you resume it. Every step is a real devnet transaction, read back from its logs. Judges: the five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
 
 | | Built during the hackathon (Dec 1 to 8) | Built before Dec 1 |
 |---|---|---|
 | What | Guardrail Watch: phone alerts on every refusal, near-cap and pause; the one-tap stop page; the product page; the no-wallet live sandbox | The guard program (11 limits), its tests and replays, the MCP server, the dashboard |
 | Where | `watch/`, `dashboard/stop.*`, `dashboard/watch.*`, `dashboard/preview.js`, `dashboard/sandbox*.js`, `sandbox/`, setup's alerts step ([compare](https://github.com/vijaygopalbalasa/guardrail/compare/pre-hackathon-dec1...master)) | `programs/`, `client/`, `mcp/`, `demo/`, everything at tag `pre-hackathon-dec1` |
-| Proof | 31 refusals, 4 alerts on devnet; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the deployed site (`notes/sandbox-e2e-devnet.txt`: each signature read back from devnet, 35 of 35 checks) | Below, under "The guard itself" |
+| Proof | 31 refusals, 4 alerts on a fresh devnet guard on Dec 2; pause, paused refusal and resume on devnet; one-tap stop in a browser; the sandbox's end-to-end run against the deployed site (`notes/sandbox-e2e-devnet.txt`: each signature read back from devnet, 35 of 35 checks) | Below, under "The guard itself" |
 
 ## New in the hackathon week (Dec 1 to 8): Guardrail Watch
 
@@ -24,7 +24,7 @@ the agent meant a command line. Now the owner's phone hears about it and one tap
 - `watch/watch.mjs` reads the guard every 10 seconds (public chain data only, no keys) and sends an alert when the agent is
   refused (the rule, the measured value, the cap), crosses 80% of today's notional cap, is paused or resumed, or when the
   limits or the agent key change. The first refusal alerts at once; more within a minute are summed into one alert, so a
-  runaway agent does not flood the phone (on devnet: 31 refusals, 4 alerts, `notes/watch-runaway-devnet.txt`). Alerts go to
+  runaway agent does not flood the phone (on a fresh devnet guard on Dec 2: 31 refusals, 4 alerts, `notes/watch-runaway-devnet.txt`). Alerts go to
   [ntfy](https://ntfy.sh) (no account), a Telegram bot, any https webhook, or the terminal. `--state` keeps the last read, so a restart still reports what happened while it was down.
 - Every alert has a **Pause agent** button: [`stop.html`](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg)
   (and **Open in Phantom**, the same page inside Phantom's own browser on a phone). The owner wallet signs one
@@ -34,10 +34,11 @@ the agent meant a command line. Now the owner's phone hears about it and one tap
   resumes (alert) (`notes/watch-e2e-devnet.txt`, each with its transaction); in a browser with a test wallet, one tap
   paused the agent and cancelled its 3 resting orders while the owner's own order stayed open (`notes/stop-page-e2e.txt`); CI runs both checks' unit tests and the
   watcher end to end on a local validator.
-- **No wallet needed**: four buttons on the product page ([watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)) send real
+- **No wallet needed**: five buttons on the product page ([watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)) send real
   devnet transactions through a shared sandbox guard whose owner and agent keys the demo server holds: a runaway order refused
-  on chain (G1) with the alert the watcher's code writes for it, the owner's pause, the next order refused as paused (G7),
-  resume. Each step shows its transaction and the guard's own log line, read back from devnet before the page says anything.
+  on chain (G1) with the alert the watcher's code writes for it, an order inside the limits accepted and resting on Velocity,
+  the owner's pause, which cancels it, the next order refused as paused (G7), resume. Each step shows its transaction and the
+  guard's own log line (and Velocity's, when the order reaches it), read back from devnet before the page says anything.
   Anyone can press them and nothing there has value (`sandbox/`; a run with every signature checked on devnet:
   `notes/sandbox-e2e-devnet.txt`).
 - Already there before this week: the `set_paused` instruction itself and the dashboard.
@@ -70,7 +71,7 @@ guard (`notes/watch-actions-devnet.txt`).
 
 | Try it | Command | What you see |
 |---|---|---|
-| 0. Four buttons, no wallet (no key, no SOL, no install) | [guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live) | a shared sandbox guard on devnet whose keys the demo server holds: the agent's 8 SOL order refused on chain at the 4 SOL limit and the phone alert for it, the owner's pause, the next order refused as paused, resume; each with its devnet transaction and the guard's own words from the logs |
+| 0. Five buttons, no wallet (no key, no SOL, no install) | [guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live) | a shared sandbox guard on devnet whose keys the demo server holds: the agent's 8 SOL order refused on chain at the 4 SOL limit and the phone alert for it, a 0.1 SOL order accepted and resting on Velocity, the owner's pause cancelling it, the next order refused as paused, resume; each with its devnet transaction and the guard's own words from the logs |
 | 1. The agent's recorded devnet run (no key, no SOL, no install) | `node demo/replay-llm.mjs` | each turn: the model's own words, the order it asked for, the guard's verdict and the devnet transaction |
 | 2a. Your own guard in the browser (a devnet wallet such as Phantom, about 0.06 devnet SOL) | [guardrail-perps.vercel.app/setup.html](https://guardrail-perps.vercel.app/setup.html) | connect, open a Velocity account with 1,000 test dUSDT, pick Cautious, Balanced or Loose, download the agent key, create the guard (two signatures), copy the MCP settings |
 | 2b. Your own guard on devnet from Node (about 0.1 devnet SOL; a run uses about 0.05) | `npm --prefix client ci && npm --prefix client run build && npm --prefix mcp ci && npm --prefix demo ci && node demo/quickstart.mjs --keypair <devnet wallet.json>`, then `node demo/try-mcp.mjs` and `node demo/bypass-attempt.mjs` | a Velocity account with test dUSDT, a guard with demo limits, the MCP settings to paste into your agent; then, as your agent: orders refused on chain for size (G1), price band (G6), order type (G2) and resting orders stacked past the exposure cap (G4), in-limit orders accepted and cancelled, 8 of 8 answers checked; then the agent's own key failing to trade around the guard, withdraw or take over the account. Each step has its explorer link. Leverage (G5) and the daily loss cap (G10) need fills, which devnet does not give: they bind in the replays on Velocity's real program (`notes/g5-replay.txt`, `notes/runaway-replay.txt`); exits (G9) are in the tests (`notes/RED.md`) |
@@ -81,7 +82,7 @@ address into [faucet.solana.com](https://faucet.solana.com). `solana airdrop` no
 closed), so the web faucet is the way in. Faucet dry? [Open an issue](https://github.com/vijaygopalbalasa/guardrail/issues)
 with your devnet address and I will send 0.1 devnet SOL.
 
-Devnet only, no real users yet. Five internal review rounds; every finding and fix is in the repo (`audits/`). The owner
+Devnet only. One outside builder ran the offline replay of the earlier build in November; nobody outside has run the live path yet. Five internal review rounds; every finding and fix is in the repo (`audits/`). The owner
 can always trade directly or remove the delegate. The guard wraps Velocity's `place_perp_order` and `cancel_order`, not
 `place_and_take`, so the agent cannot take liquidity immediately; that is a missing feature, not a bypass, and wrapping
 it is next.
@@ -107,7 +108,7 @@ it is next.
   1,500 dUSDT a day, 2x leverage, 2% band, 50 dUSDT daily loss. Unguarded, only Velocity's margin rules applied and the
   agent reached 6.98x leverage.
 - **54 orders refused**: on a local fork of devnet with real fills, the agent was held at its 6 SOL cap while SOL fell.
-  On public devnet, where orders rest without fills, a fresh guard refused the same agent's orders 31 times
+  On public devnet, where orders rest without fills, the Nov 22 demo guard refused the same agent's orders 31 times
   ([guard](https://guardrail-perps.vercel.app/?rpc=https://api.devnet.solana.com&guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg); every transaction in `notes/devnet-receipts.md`).
 - **1.1% median loss either way**: a normal grid bot on 30 random price paths is barely touched by the guard; its worst
   path loses 22.6% guarded vs 26.6% unguarded.

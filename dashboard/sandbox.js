@@ -1,11 +1,11 @@
 // "Try it: no wallet needed": four buttons that ask the sandbox server (/api/sandbox) to send real devnet transactions through
 // a shared sandbox guard whose owner and agent keys it holds. Each step shows the transaction, the guard's own words from
-// its logs and, for the runaway order, the alert the watcher writes for the owner's phone, whose Pause agent button runs step 2
+// its logs and, for the runaway order, the alert the watcher writes for the owner's phone, whose Pause agent button runs step 3
 // here. Rendering uses textContent only.
-import { cardActions, stateLine, stepView } from "./sandbox-view.js?v=2";
+import { cardActions, stateLine, stepView } from "./sandbox-view.js?v=3";
 
 const API = "/api/sandbox";
-const ORDER = ["runaway", "pause", "order-while-paused", "resume"];
+const ORDER = ["runaway", "in-limit-order", "pause", "order-while-paused", "resume"];
 const $ = (id) => document.getElementById(id);
 const steps = new Map([...document.querySelectorAll(".step[data-action]")].map((li) => [li.dataset.action, li]));
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -43,6 +43,7 @@ function showState(g, autoResumed) {
   const s = stateLine(g, autoResumed);
   $("live-state").textContent = s.text;
   setTone(s.tone);
+  if (Number.isFinite(g.oracleUsd)) $("live-oracle").textContent = `$${g.oracleUsd.toFixed(2)}`;
 }
 const down = (on) => { $("live-down").hidden = !on; };
 const setNext = (action) => { for (const [a, li] of steps) li.classList.toggle("is-next", a === action); };
@@ -55,7 +56,7 @@ function setBusy(on, action) {
   for (const b of document.querySelectorAll("#live .push-act")) b.disabled = on;
 }
 
-/** The alert as the owner's phone shows it. Its own action is a real button here: it runs that step (step 2, Pause agent). */
+/** The alert as the owner's phone shows it. Its own action is a real button here: it runs that step (step 3, Pause agent). */
 function phoneCard(alert) {
   const card = el("div", "push push-live");
   card.append(el("span", "push-app", "ntfy"), el("span", "push-title", alert.title), el("span", "push-text", alert.text));
@@ -80,6 +81,12 @@ function render(li, v, ms) {
     kids.push(el("p", "out-label", "The guard's own words, from the transaction's logs"));
     const w = el("p", "out-words");
     w.append(el("code", "", v.words.join("\n")));
+    kids.push(w);
+  }
+  if (v.velocityWords?.length) {
+    kids.push(el("p", "out-label", "Velocity's own words, from the same logs"));
+    const w = el("p", "out-words");
+    w.append(el("code", "", v.velocityWords.join("\n")));
     kids.push(w);
   }
   if (v.link) {
@@ -127,7 +134,7 @@ async function press(action, li, from = null) {
   if (res.body?.guard) showState(res.body.guard, res.body.autoResumed);
   down(v.down);
   if (res.body?.ok) { li.classList.add("is-done"); setNext(ORDER[(ORDER.indexOf(action) + 1) % ORDER.length]); }
-  else if (res.status === 409) setNext("pause");
+  else if (res.status === 409) setNext(action === "in-limit-order" ? "resume" : "pause");
   setBusy(false);
 }
 

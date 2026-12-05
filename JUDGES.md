@@ -2,7 +2,7 @@
 
 Guardrail is a Solana program that sits between an AI trading agent and its Velocity perps account. The agent's key can
 trade only through it; every order is checked on chain against the owner's limits, and the agent has no way to withdraw.
-Everything below is on public devnet or in this repository. Testnet only; no outside users have run the live path yet.
+Everything below is on public devnet or in this repository. Testnet only. One outside builder ran the offline replay of the earlier build in November; nobody outside has run the live path yet.
 
 Why it matters: Velocity's docs say a compromised delegate can at worst ["trade the position badly"](https://docs.velocity.exchange/protocol/getting-started/delegated-accounts);
 Guardrail is the delegate that bounds "badly". Velocity's own margin cap covers leverage; Guardrail adds order size, worst-case exposure,
@@ -15,16 +15,17 @@ Everything after the tag `pre-hackathon-dec1` is this week's work
 refused or nears a cap, and a one-tap stop. Before this week the guard already refused orders and had a `set_paused`
 instruction; what is new is that the owner hears about it and can stop the agent from a phone.
 
-- Try it live, no wallet, 30 seconds: [watch.html#live](https://guardrail-perps.vercel.app/watch.html#live). Four buttons on a
+- Try it live, no wallet, 30 seconds: [watch.html#live](https://guardrail-perps.vercel.app/watch.html#live). Five buttons on a
   shared sandbox guard whose owner and agent keys the demo server holds: a runaway order refused (G1), the alert the phone
-  would get (written by the watcher's own code), pause, an order refused as paused (G7), resume. Each is a real devnet
+  would get (written by the watcher's own code), an order inside the limits accepted and resting on Velocity, pause (which
+  cancels that order), an order refused as paused (G7), resume. Each is a real devnet
   transaction, read back from its logs before the page shows it (`sandbox/`, `notes/sandbox-e2e-devnet.txt`).
 - One page, no install: [watch.html](https://guardrail-perps.vercel.app/watch.html) (type an order, see the verdict from the live devnet guard).
 - No install, 30 seconds: `node watch/watch.mjs --guard HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg --once` reads the demo guard
   on devnet (no key, no npm install). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app.
 - The stop page for the same guard: [stop.html](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg).
   Only the owner wallet gets a button; one signature pauses the agent and cancels the orders the agent placed (never the owner's own).
-- Receipts: `notes/watch-runaway-devnet.txt` (a fresh devnet guard and the runaway agent: 31 refusals on chain, 4 phone
+- Receipts: `notes/watch-runaway-devnet.txt` (a fresh devnet guard on Dec 2 and the runaway agent: 31 refusals on chain, 4 phone
   alerts, every refusal counted); `notes/watch-e2e-devnet.txt` (on devnet: pause alert, the agent's next order refused on chain as paused, alert,
   resume alert, each with its transaction); `notes/stop-page-e2e.txt` (browser with a test wallet: 3 agent orders cancelled,
   the owner's own order still open); CI step 9 runs the watcher end to end on a local validator.

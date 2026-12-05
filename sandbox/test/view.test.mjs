@@ -20,10 +20,11 @@ test("minutes and seconds in plain words", () => {
 });
 
 test("state line: trading, paused with the auto-resume countdown, and a resume the sandbox just made", () => {
-  assert.deepEqual(stateLine(guard()), { tone: "trading", text: "Sandbox guard G5YD...jEh1 on devnet: agent trading. 2 orders refused on chain so far. Limits: 4 SOL per order, 6 SOL at risk, 2% from the oracle price." });
-  const p = stateLine(guard({ paused: true, resumesInSeconds: 140, refusedTotal: 1 }));
+  assert.deepEqual(stateLine(guard()), { tone: "trading", text: "Sandbox guard G5YD...jEh1 on devnet, read live: agent trading. 2 orders refused on chain so far. Limits: 4 SOL per order, 6 SOL at risk, 2% from the oracle price." });
+  const p = stateLine(guard({ paused: true, resumesInSeconds: 140, resumesOnNextAction: false, refusedTotal: 1 }));
   assert.equal(p.tone, "paused");
-  assert.match(p.text, /agent paused; the sandbox resumes it on its own in 2 min 20 s\. 1 order refused/);
+  assert.match(p.text, /agent paused; in 2 min 20 s the next action resumes it first\. 1 order refused/);
+  assert.match(stateLine(guard({ paused: true, resumesInSeconds: 0, resumesOnNextAction: true })).text, /agent paused for over 3 minutes; the next action resumes it first\./);
   assert.match(stateLine(guard(), { pausedForSeconds: 250 }).text, /It had been paused for 4 min 10 s, so the sandbox resumed it just now\.$/);
 });
 
@@ -46,7 +47,7 @@ test("runaway: the refusal, the guard's own words, the transaction and the phone
 test("runaway while another visitor has it paused: G7 first, and the page says why", () => {
   const v = stepView("runaway", 200, { ok: true, order: { sizeSol: 8, priceUsd: 65.98 }, tx, verdict: { accepted: false, rule: "G7", name: "G7 paused", text: "the owner paused the guard" }, words: [], alerts: [], guard: guard({ paused: true }) });
   assert.equal(v.verdict, "Refused on chain by G7 paused: the owner paused the guard.");
-  assert.match(v.notes[0], /paused right now, so it refused the order before looking at its size\. Resume it \(step 4\)/);
+  assert.match(v.notes[0], /paused right now, so it refused the order before looking at its size\. Resume it \(step 5\)/);
 });
 
 test("pause, the order while paused and resume: what each says, with the alerts' titles", () => {
@@ -56,7 +57,7 @@ test("pause, the order while paused and resume: what each says, with the alerts'
   assert.equal(p.notes[0], "The agent had no orders resting on Velocity, so there was nothing to cancel.");
   assert.deepEqual(p.alertTitles, ["Guardrail: agent paused"]);
   const p2 = stepView("pause", 200, { ok: true, tx, words: [], cancelled: [41, 42], note: "The cancel part failed...", alerts: [], guard: guard() });
-  assert.deepEqual(p2.notes, ["The same transaction cancelled the agent's 2 orders resting on Velocity.", "The cancel part failed..."]);
+  assert.deepEqual(p2.notes, ["The same transaction cancelled the agent's orders 41 and 42 on Velocity; read back after it, Velocity no longer lists them.", "The cancel part failed..."]);
   const o = stepView("order-while-paused", 200, { ok: true, order: { sizeSol: 0.1, priceUsd: 65.65 }, tx, verdict: { accepted: false, rule: "G7", name: "G7 paused", text: "the owner paused the guard" }, words: ["guard REFUSED (rule 7): G7: guard is paused (value 1, cap 0)"], alerts: [{ kind: "refused", title: "Guardrail refused your agent (G7)", text: "", buttons: [] }], guard: guard({ paused: true }) });
   assert.equal(o.verdict, "Refused on chain by G7 paused: the owner paused the guard.");
   assert.equal(o.notes[0], "0.1 SOL at $65.65 is inside every limit; paused, the guard refuses it anyway.");
@@ -89,12 +90,38 @@ test("errors: the server's own words; a landed transaction keeps its link; 5xx a
 
 test("the phone card: Pause agent runs step 2 (Resume agent, step 4); Open in Phantom is a note, not a button", () => {
   assert.deepEqual(cardActions(refusedAlert), [
-    { kind: "step", label: "Pause agent", step: "pause", n: 2 },
+    { kind: "step", label: "Pause agent", step: "pause", n: 3 },
     { kind: "note", text: "On the owner's phone, Open in Phantom opens this guard's stop page inside Phantom." },
   ]);
   const whilePaused = { ...refusedAlert, buttons: [{ label: "Resume agent", url: stop }, { label: "Open in Phantom", url: "https://phantom.com/ul/browse/x" }] };
-  assert.deepEqual(cardActions(whilePaused)[0], { kind: "step", label: "Resume agent", step: "resume", n: 4 });
+  assert.deepEqual(cardActions(whilePaused)[0], { kind: "step", label: "Resume agent", step: "resume", n: 5 });
   assert.equal(cardActions(whilePaused).filter((a) => a.kind === "step").length, 1, "only the alert's own action runs a step");
   assert.deepEqual(cardActions({ kind: "reset", text: "x", buttons: [] }), []);
   assert.deepEqual(cardActions(null), []);
+});
+
+test("an order inside the limits: accepted and resting on Velocity as order N, with Velocity's own words; refused or filled said plainly", () => {
+  const body = { ok: true, order: { side: "long", sizeSol: 0.1, priceUsd: 65.65 }, tx, verdict: { accepted: true, rule: null, name: "accepted", text: "" },
+    words: ["guard: order accepted, size 100000000 market 0"], velocityWords: ["Instruction: PlacePerpOrder"], resting: { id: 7, sizeSol: 0.1, priceUsd: 65.65 }, replaced: [], alerts: [], guard: guard() };
+  const v = stepView("in-limit-order", 200, body);
+  assert.equal(v.tone, "ok");
+  assert.equal(v.verdict, "Accepted on chain: inside every limit, so the guard sent it on to Velocity, where it rests as order 7 (0.1 SOL at $65.65).");
+  assert.deepEqual(v.notes, ["Devnet has nobody to trade with, so it rests there until the agent is paused in step 3, which cancels it."]);
+  assert.deepEqual(v.velocityWords, ["Instruction: PlacePerpOrder"]);
+  assert.match(stepView("in-limit-order", 200, { ...body, replaced: [6] }).notes[0], /^It replaced the agent's earlier resting order 6, cancelled in the same transaction\./);
+  const filled = stepView("in-limit-order", 200, { ...body, resting: null });
+  assert.equal(filled.tone, "info");
+  assert.match(filled.verdict, /^Accepted on chain and sent to Velocity, but Velocity lists no resting order for it now/);
+  const refused = stepView("in-limit-order", 200, { ...body, verdict: { accepted: false, rule: "G3", name: "G3 daily notional", text: "1,206.5 dUSDT traded today, cap 1,200" }, resting: null });
+  assert.equal(refused.tone, "refused");
+  assert.equal(refused.verdict, "Refused on chain by G3 daily notional: 1,206.5 dUSDT traded today, cap 1,200.");
+});
+
+test("pause: the cancelled order is named only after Velocity no longer lists it; one still open is said plainly", () => {
+  const base = { ok: true, tx, words: ["guard: paused = true"], velocityWords: ["Instruction: CancelOrdersByIds"], alerts: [], guard: guard({ paused: true }) };
+  const v = stepView("pause", 200, { ...base, cancelled: [7], stillOpen: [] });
+  assert.deepEqual(v.notes, ["The same transaction cancelled the agent's order 7 on Velocity; read back after it, Velocity no longer lists it."]);
+  assert.deepEqual(v.velocityWords, ["Instruction: CancelOrdersByIds"]);
+  const open = stepView("pause", 200, { ...base, cancelled: [], stillOpen: [7] });
+  assert.match(open.notes.join(" "), /Velocity still lists the agent's order 7 after the transaction/);
 });

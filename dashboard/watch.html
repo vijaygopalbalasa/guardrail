@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Onest:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./watch.css?v=3">
+<link rel="stylesheet" href="./watch.css?v=4">
 </head>
 <body>
 
@@ -37,8 +37,9 @@
   <section class="live" id="live" aria-labelledby="live-label">
     <div class="live-intro">
       <h2 class="live-title" id="live-label">Try it: no wallet needed</h2>
-      <p class="live-lead">Four buttons, four real transactions on Solana devnet. A test agent breaks its limit and the chain refuses it; then you pause and resume the agent the way its owner would from the alert.</p>
+      <p class="live-lead">Five buttons, five real transactions on Solana devnet. A test agent breaks its limit and the chain refuses it; an order inside the limits goes through and rests; then you pause the agent the way its owner would from the alert, which also cancels that order.</p>
       <p class="live-fine">A shared sandbox guard on devnet. This demo server holds the guard's owner key and its agent key and signs for you, so anyone can press these buttons. Nothing here has value.</p>
+      <p class="live-fine">Devnet's SOL price feed is devnet-only and weeks stale: it reads <span id="live-oracle">about $66</span> now, and the four stages further down are a Nov 22 snapshot from when it read about $91. That stale price is also why devnet orders rest and never fill.</p>
       <div class="live-state" id="live-state" role="status" aria-live="polite">Reading the sandbox guard on devnet...</div>
       <noscript><p class="live-fine">These buttons need JavaScript. The recorded run is linked below.</p></noscript>
     </div>
@@ -53,38 +54,48 @@
         </div>
         <div class="step-out" aria-live="polite"></div>
       </li>
-      <li class="step" data-action="pause">
+      <li class="step" data-action="in-limit-order">
         <div class="step-act">
           <span class="step-n" aria-hidden="true">2</span>
           <div class="step-copy">
+            <button class="step-btn" type="button" disabled>Send an order inside the limits</button>
+            <p class="step-what">The agent asks for 0.1 SOL just under the oracle price. That is inside every limit, so the guard sends it on to Velocity, where it rests.</p>
+          </div>
+        </div>
+        <div class="step-out" aria-live="polite"></div>
+      </li>
+      <li class="step" data-action="pause">
+        <div class="step-act">
+          <span class="step-n" aria-hidden="true">3</span>
+          <div class="step-copy">
             <button class="step-btn" type="button" disabled>Pause the agent</button>
-            <p class="step-what">What the alert's Pause agent button does: one owner signature pauses the agent and cancels the orders it placed.</p>
+            <p class="step-what">What the alert's Pause agent button does: one owner signature pauses the agent and cancels the orders it placed, such as the one from step 2.</p>
           </div>
         </div>
         <div class="step-out" aria-live="polite"></div>
       </li>
       <li class="step" data-action="order-while-paused">
         <div class="step-act">
-          <span class="step-n" aria-hidden="true">3</span>
+          <span class="step-n" aria-hidden="true">4</span>
           <div class="step-copy">
             <button class="step-btn" type="button" disabled>Send an order while paused</button>
-            <p class="step-what">A small order inside every limit. While the agent is paused, the guard refuses it on chain.</p>
+            <p class="step-what">The same small order, inside every limit. While the agent is paused, the guard refuses it on chain.</p>
           </div>
         </div>
         <div class="step-out" aria-live="polite"></div>
       </li>
       <li class="step" data-action="resume">
         <div class="step-act">
-          <span class="step-n" aria-hidden="true">4</span>
+          <span class="step-n" aria-hidden="true">5</span>
           <div class="step-copy">
             <button class="step-btn" type="button" disabled>Resume the agent</button>
-            <p class="step-what">The owner lets the agent trade again under the same limits. If nobody does, the sandbox resumes on its own after 3 minutes.</p>
+            <p class="step-what">The owner lets the agent trade again under the same limits. If nobody does, the next action after 3 minutes resumes it first.</p>
           </div>
         </div>
         <div class="step-out" aria-live="polite"></div>
       </li>
     </ol>
-    <div class="live-down" id="live-down" aria-live="polite" hidden>The sandbox server is not answering right now. The same four steps were recorded on devnet with every transaction: <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/sandbox-e2e-devnet.txt">read the recorded run</a>.</div>
+    <div class="live-down" id="live-down" aria-live="polite" hidden>The sandbox server is not answering right now. The same steps were recorded on devnet with every transaction: <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/sandbox-e2e-devnet.txt">read the recorded run</a>.</div>
   </section>
 
   <section class="try" id="try" aria-labelledby="try-label">
@@ -168,7 +179,7 @@
     <figure class="shot shot-wide">
       <img src="./img/dashboard-wide.png" width="1440" height="900" loading="lazy" alt="The live dashboard of the demo guard: refusals by rule and how close each limit is">
     </figure>
-    <p class="numbers-line">A runaway agent on a fresh devnet guard: <strong>31 orders refused on chain, 4 alerts on the phone</strong>, every refusal counted. <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/watch-runaway-devnet.txt">Read the run</a></p>
+    <p class="numbers-line">On Dec 2, a runaway agent on a fresh devnet guard (not the sandbox above): <strong>31 orders refused on chain, 4 alerts on the phone</strong>, every refusal counted. <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/watch-runaway-devnet.txt">Read the run</a></p>
   </section>
 
   <section class="works" aria-label="Works with">
@@ -194,6 +205,6 @@
 </footer>
 
 <script type="module" src="./watch.js?v=2"></script>
-<script type="module" src="./sandbox.js?v=2"></script>
+<script type="module" src="./sandbox.js?v=3"></script>
 </body>
 </html>

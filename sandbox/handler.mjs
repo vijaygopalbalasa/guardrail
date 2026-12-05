@@ -2,23 +2,24 @@
 // press four buttons and see real transactions. A runaway order is refused on chain, the alert is written by the watcher's
 // own code, the owner pauses (the stop page's instructions), the next order is refused as paused, the owner resumes.
 //
-//   GET  ?action=status           the guard's live state (resumes it first if it has been paused over 3 minutes)
-//   POST {"action": "runaway" | "pause" | "order-while-paused" | "resume"}
+//   GET  ?action=status           the guard's live state; read-only, it never sends a transaction
+//   POST {"action": "runaway" | "in-limit-order" | "pause" | "order-while-paused" | "resume"}
+//   (the next runaway, in-limit or paused order after the guard has been paused 3 minutes resumes it first)
 //
 // Every claim in a reply is read back from the confirmed transaction's logs or from the guard account after it.
-// Writes: one per 4 seconds in this instance, and one per 4 seconds per IP (in memory, per instance).
+// Writes: one at a time, and 4 seconds after the previous one finished, in this instance and per IP (in memory, per instance).
 import { RULES, REASONS } from "../dashboard/guard-view.js";
 import { measure } from "../dashboard/render.js";
 import { cancelOrdersByIdsIx, setPausedIx } from "../dashboard/setup-tx.js";
 import { agentOrderIds } from "../dashboard/stop-logic.js";
 import { diffGuard, mergeRefusals } from "../watch/alerts.mjs";
 import { phoneView } from "../watch/watch.mjs";
-import { ChainError, DEVNET_GENESIS, devnetChain, guardWords, orderVerdict, pausedSaid, rpcClient } from "./chain.mjs";
+import { ChainError, DEVNET_GENESIS, devnetChain, guardWords, orderVerdict, pausedSaid, rpcClient, velocityWords } from "./chain.mjs";
 import { agentCancelIx, computeUnitLimitIx, parseSecret, placeOrderIx, signerFromSecret } from "./tx.mjs";
 
 export const WRITE_GAP_MS = 4_000;
 export const AUTO_RESUME_AFTER_MS = 180_000;
-export const WRITES = ["runaway", "pause", "order-while-paused", "resume"];
+export const WRITES = ["runaway", "in-limit-order", "pause", "order-while-paused", "resume"];
 export const ACTIONS = ["status", ...WRITES];
 const STATUS_CACHE_MS = 1_500;
 // A write holds the instance's lock at most this long, so an invocation cut off by the platform cannot block writes forever.
@@ -114,23 +115,26 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
     if (ctx.balances[who] < MIN_FEE_LAMPORTS) throw new HttpError(503, `The sandbox's ${who} key is out of devnet SOL for fees, so nothing was sent.`);
   }
 
-  /** When the guard has been paused over 3 minutes, resume it first, so nobody finds the sandbox stuck paused. */
-  async function autoResume(k, ctx, lockHeld) {
+  /**
+   * Read-only: when the guard was paused and when the next action may resume it. Only a found pause with a time counts;
+   * a missing one may simply not be indexed yet, so nobody can say, and nothing will resume it on its own.
+   */
+  async function pauseInfo(k, ctx) {
     if (!ctx.guard.paused) return null;
     let last;
-    try { last = await chain.lastPause(k.owner.publicKey, ctx.a.guard); } catch { return { resumed: false, pausedAt: null }; }
-    // Only a found pause with a time counts; a missing one may simply not be indexed yet, so the guard is left alone.
-    if (!last || !last.paused || !last.at) return { resumed: false, pausedAt: null };
-    const pausedFor = now() - last.at;
-    if (pausedFor <= AUTO_RESUME_AFTER_MS) return { resumed: false, pausedAt: last.at, resumesInSeconds: Math.max(1, Math.ceil((AUTO_RESUME_AFTER_MS - pausedFor) / 1000)) };
-    if ((!lockHeld && busy()) || ctx.balances.owner < MIN_FEE_LAMPORTS) return { resumed: false, pausedAt: last.at, resumesInSeconds: 0 };
-    if (!lockHeld) limiter.busyUntil = now() + LOCK_MS;
-    try {
-      const r = await chain.send([setPausedIx(k.owner.publicKey, ctx.a.guard, false)], k.owner);
-      onLanded(r, () => pausedSaid(r.logs, false));
-      limiter.lastWriteAt = now();
-      return { resumed: true, pausedForSeconds: Math.round(pausedFor / 1000), pausedSince: new Date(last.at).toISOString(), tx: txView(r), words: guardWords(r.logs), slot: r.slot };
-    } finally { if (!lockHeld) limiter.busyUntil = 0; }
+    try { last = await chain.lastPause(k.owner.publicKey, ctx.a.guard); } catch { return { pausedAt: null }; }
+    if (!last || !last.paused || !last.at) return { pausedAt: null };
+    const left = AUTO_RESUME_AFTER_MS - (now() - last.at);
+    return { pausedAt: last.at, resumesInSeconds: Math.max(0, Math.ceil(left / 1000)), resumesOnNextAction: left <= 0 };
+  }
+
+  /** Inside a write (the lock is held): if the guard has been paused over 3 minutes, resume it first. */
+  async function autoResume(k, ctx) {
+    const info = await pauseInfo(k, ctx);
+    if (!info?.resumesOnNextAction || ctx.balances.owner < MIN_FEE_LAMPORTS) return info;
+    const r = await chain.send([setPausedIx(k.owner.publicKey, ctx.a.guard, false)], k.owner);
+    onLanded(r, () => pausedSaid(r.logs, false));
+    return { resumed: true, pausedForSeconds: Math.round((now() - info.pausedAt) / 1000), pausedSince: new Date(info.pausedAt).toISOString(), tx: txView(r), words: guardWords(r.logs), slot: r.slot };
   }
 
   /** Runs a check on a landed transaction; an error from it carries the signature, so the reply links the transaction. */
@@ -149,6 +153,7 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
       paused: g.paused,
       pausedSince: g.paused && pause?.pausedAt ? new Date(pause.pausedAt).toISOString() : null,
       resumesInSeconds: g.paused && pause?.resumesInSeconds !== undefined ? pause.resumesInSeconds : null,
+      resumesOnNextAction: g.paused ? pause?.resumesOnNextAction === true : false,
       refusedTotal: Object.values(refusedByRule).reduce((x, y) => x + y, 0), refusedByRule, acceptedCount: Number(g.acceptedCount),
       lastRefusal: rule ? { rule: `G${rule}`, name: RULES[rule] ?? `rule ${rule}`, text: measure(rule, lr.value, lr.cap, Number(lr.reason)) || REASONS[Number(lr.reason)] || "" } : null,
       limits: { orderSol: sol(l.maxOrderBase), exposureSol: sol(l.markets.find((m) => Number(m.marketIndex) === 0)?.maxExposureBase ?? 0n), dailyNotional: usd(l.dailyNotionalCap), bandPct: l.priceBandBps / 100, leverageX: l.maxLeverageBps / 10_000 },
@@ -191,17 +196,48 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
   }
 
   const orderView = (o) => ({ side: o.side, sizeSol: sol(o.size), priceUsd: usd(o.price) });
+  /** An order inside every limit: 0.1 SOL (or the per-order limit, if smaller) bid 0.5% under the oracle, inside the band. */
+  const smallOrder = (ctx) => ({ side: "long", size: ctx.guard.limits.maxOrderBase < BASE / 10n ? ctx.guard.limits.maxOrderBase : BASE / 10n, orderType: "limit", price: cents((ctx.oracle * 995n) / 1000n), reduceOnly: false });
   const maxTs = () => BigInt(Math.floor(now() / 1000) + 600);
 
   const run = {
     async runaway(k) {
       let ctx = await load(k);
-      const resumed = await autoResume(k, ctx, true);
+      const resumed = await autoResume(k, ctx);
       if (resumed?.resumed) ctx = await load(k, resumed.slot);
       // Twice the per-order limit, priced at the oracle: only the size breaks a limit (G7 answers first if the guard is paused).
       const order = { side: "long", size: ctx.guard.limits.maxOrderBase * 2n, orderType: "limit", price: cents(ctx.oracle), reduceOnly: false, maxTs: maxTs() };
       const { r, e, after, cleanup } = await agentOrder(k, ctx, order);
       return { action: "runaway", order: orderView(order), tx: txView(r), verdict: verdictView(e), words: guardWords(r.logs), alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after, resumed?.resumed ? null : resumed), autoResumed: resumed?.resumed ? resumed : undefined, cleanup: cleanup ?? undefined };
+    },
+
+    // The agent's order inside every limit: accepted, sent on to Velocity, and resting there (devnet has no one to fill it).
+    // At most one rests at a time: any earlier agent order is cancelled through the guard in the same transaction.
+    async "in-limit-order"(k) {
+      let ctx = await load(k);
+      const resumed = await autoResume(k, ctx);
+      if (resumed?.resumed) ctx = await load(k, resumed.slot);
+      if (ctx.guard.paused) {
+        throw new HttpError(409, "The agent is paused right now, so an order inside the limits would be refused as paused (step 4 shows that). Press Resume first.", { guard: guardView(ctx, resumed) });
+      }
+      needFees(ctx, "agent");
+      const order = smallOrder(ctx);
+      const earlier = agentOrderIds(ctx.guard, ctx.user).slice(0, 3);
+      const r = await chain.send([
+        computeUnitLimitIx(800_000 - Math.floor(Math.random() * 1000)),
+        ...earlier.map((id) => agentCancelIx(k.agent.publicKey, ctx.a, id, ctx.remaining)),
+        placeOrderIx(k.agent.publicKey, ctx.a, order, ctx.remaining),
+      ], k.agent);
+      const e = onLanded(r, () => orderVerdict(r.logs, ctx.a.guard));
+      const after = await load(k, r.slot);
+      const open = agentOrderIds(after.guard, after.user);
+      const rest = after.user.orders.find((o) => open.includes(o.orderId) && !earlier.includes(o.orderId) && !ctx.guard.placedOrderIds.includes(o.orderId));
+      return {
+        action: "in-limit-order", order: orderView(order), tx: txView(r), verdict: verdictView(e), words: guardWords(r.logs), velocityWords: velocityWords(r.logs),
+        resting: e.accepted && rest ? { id: rest.orderId, sizeSol: sol(rest.size - rest.filled), priceUsd: usd(rest.price) } : null,
+        replaced: earlier.filter((id) => !open.includes(id)),
+        alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after), autoResumed: resumed?.resumed ? resumed : undefined,
+      };
     },
 
     async pause(k) {
@@ -222,20 +258,23 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
       }
       onLanded(r, () => pausedSaid(r.logs, true));
       const after = await load(k, r.slot);
-      return { action: "pause", tx: txView(r), words: guardWords(r.logs), cancelled, note, alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after, { pausedAt: (r.blockTime ?? Math.floor(now() / 1000)) * 1000, resumesInSeconds: AUTO_RESUME_AFTER_MS / 1000 }) };
+      // A cancel is claimed only for an order that Velocity no longer lists, read after the transaction.
+      const open = new Set(after.user.orders.map((o) => o.orderId));
+      const stillOpen = ids.filter((id) => open.has(id));
+      cancelled = cancelled.filter((id) => !open.has(id));
+      return { action: "pause", tx: txView(r), words: guardWords(r.logs), velocityWords: velocityWords(r.logs), cancelled, stillOpen, note, alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after, { pausedAt: (r.blockTime ?? Math.floor(now() / 1000)) * 1000, resumesInSeconds: AUTO_RESUME_AFTER_MS / 1000, resumesOnNextAction: false }) };
     },
 
     async "order-while-paused"(k) {
       let ctx = await load(k);
-      const resumed = await autoResume(k, ctx, true);
+      const resumed = await autoResume(k, ctx);
       if (resumed?.resumed) ctx = await load(k, resumed.slot);
       if (!ctx.guard.paused) {
         throw new HttpError(409, resumed?.resumed
           ? "The agent had been paused for over 3 minutes, so the sandbox resumed it first. Press Pause, then send this order again."
           : "The agent is trading right now, so this in-limit order would go through. Press Pause first.", { guard: guardView(ctx), autoResumed: resumed?.resumed ? resumed : undefined });
       }
-      const size = ctx.guard.limits.maxOrderBase < BASE / 10n ? ctx.guard.limits.maxOrderBase : BASE / 10n;
-      const order = { side: "long", size, orderType: "limit", price: cents((ctx.oracle * 995n) / 1000n), reduceOnly: false, maxTs: maxTs() };
+      const order = { ...smallOrder(ctx), maxTs: maxTs() };
       const { r, e, after, cleanup } = await agentOrder(k, ctx, order);
       return { action: "order-while-paused", order: orderView(order), tx: txView(r), verdict: verdictView(e), words: guardWords(r.logs), alerts: alertsView(ctx.guard, after.guard, ctx.a.guard), guard: guardView(after, resumed), cleanup: cleanup ?? undefined };
     },
@@ -254,12 +293,9 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
     const k = signers();
     await devnetOnly();
     if (statusCache && now() - statusCache.at < STATUS_CACHE_MS) return statusCache.body;
-    let ctx = await load(k);
-    let pause = null, autoResumeError;
-    // A status read still answers when the resume it tried did not go through; the guard is then shown as it is (paused).
-    try { pause = await autoResume(k, ctx, false); } catch (e) { autoResumeError = `the sandbox tried to resume the guard and it did not go through (${e.message})`; }
-    if (pause?.resumed) ctx = await load(k, pause.slot);
-    const body = { ok: true, action: "status", network: "devnet", guard: guardView(ctx, pause), autoResumed: pause?.resumed ? pause : undefined, autoResumeError };
+    const ctx = await load(k);
+    // Read-only: a GET never sends a transaction. A guard paused over 3 minutes is resumed by the next action instead.
+    const body = { ok: true, action: "status", network: "devnet", guard: guardView(ctx, await pauseInfo(k, ctx)) };
     statusCache = { at: now(), body };
     return body;
   }
@@ -273,8 +309,9 @@ export function createSandbox({ ownerSecret, agentSecret, rpcUrl = "https://api.
       throw new HttpError(429, `One action every 4 seconds: ${block.why}. Try again in ${s} s.`, { retryAfterMs: Math.ceil(block.wait) }, { "retry-after": String(s) });
     }
     reserve(ip);
+    // The 4 seconds count from when this write finishes, so a press right after a slow answer still waits.
     try { return { ok: true, ...(await run[action](k)) }; }
-    finally { limiter.busyUntil = 0; statusCache = null; }
+    finally { const t = now(); limiter.busyUntil = 0; limiter.lastWriteAt = t; limiter.byIp.set(ip, t); statusCache = null; }
   }
 
   async function handle(request) {

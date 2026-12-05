@@ -32,8 +32,8 @@ export function rpcClient(url, { fetchImpl = fetch, sleep, attempts = 4, timeout
   };
 }
 
-/** The guard program's own log lines ("guard REFUSED (rule 1): ..."), from the guard program's frames only. */
-export function guardWords(logs, programId = GUARD_PROGRAM_ID) {
+/** Log lines from one program's own frames that start with `prefix` (after "Program log: "), the frames tracked by depth. */
+function programWords(logs, programId, prefix) {
   const out = [];
   const stack = [];
   for (const l of logs ?? []) {
@@ -41,10 +41,16 @@ export function guardWords(logs, programId = GUARD_PROGRAM_ID) {
     if (inv) { stack.length = Number(inv[2]) - 1; stack.push(inv[1]); continue; }
     const end = /^Program (\w+) (success|failed)/.exec(l);
     if (end) { if (stack[stack.length - 1] === end[1]) stack.pop(); continue; }
-    if (stack[stack.length - 1] === programId && l.startsWith("Program log: guard")) out.push(l.slice("Program log: ".length));
+    if (stack[stack.length - 1] === programId && l.startsWith(`Program log: ${prefix}`)) out.push(l.slice("Program log: ".length));
   }
   return out;
 }
+
+/** The guard program's own log lines ("guard REFUSED (rule 1): ..."), from the guard program's frames only. */
+export const guardWords = (logs, programId = GUARD_PROGRAM_ID) => programWords(logs, programId, "guard");
+
+/** Velocity's own instruction lines ("Instruction: CancelOrdersByIds"), from Velocity's frames only. */
+export const velocityWords = (logs) => programWords(logs, VELOCITY_PROGRAM_ID, "Instruction:");
 
 /**
  * The guard's verdict on one order, read from the transaction's logs: exactly one OrderChecked event for this guard, from

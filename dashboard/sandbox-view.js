@@ -4,6 +4,8 @@
 
 const short = (k) => `${String(k).slice(0, 4)}...${String(k).slice(-4)}`;
 const orders = (n) => `${n} ${n === 1 ? "order" : "orders"}`;
+/** "order 7", "orders 7 and 8", "orders 6, 7 and 8". */
+const orderIds = (ids) => (ids.length === 1 ? `order ${ids[0]}` : `orders ${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}`);
 
 /** 75 -> "1 min 15 s". */
 export function inMinutes(seconds) {
@@ -17,13 +19,15 @@ export function inMinutes(seconds) {
 export function stateLine(g, autoResumed = null) {
   let state = "agent trading";
   if (g.paused) {
-    state = "agent paused";
-    if (g.resumesInSeconds > 0) state += `; the sandbox resumes it on its own in ${inMinutes(g.resumesInSeconds)}`;
+    // The status read never writes: a guard paused over 3 minutes is resumed by the next action, not by a timer.
+    if (g.resumesOnNextAction) state = "agent paused for over 3 minutes; the next action resumes it first";
+    else if (g.resumesInSeconds > 0) state = `agent paused; in ${inMinutes(g.resumesInSeconds)} the next action resumes it first`;
+    else state = "agent paused";
   }
   const resumed = autoResumed ? ` It had been paused for ${inMinutes(autoResumed.pausedForSeconds)}, so the sandbox resumed it just now.` : "";
   return {
     tone: g.paused ? "paused" : "trading",
-    text: `Sandbox guard ${short(g.address)} on devnet: ${state}. ${orders(g.refusedTotal)} refused on chain so far. Limits: ${g.limits.orderSol} SOL per order, ${g.limits.exposureSol} SOL at risk, ${g.limits.bandPct}% from the oracle price.${resumed}`,
+    text: `Sandbox guard ${short(g.address)} on devnet, read live: ${state}. ${orders(g.refusedTotal)} refused on chain so far. Limits: ${g.limits.orderSol} SOL per order, ${g.limits.exposureSol} SOL at risk, ${g.limits.bandPct}% from the oracle price.${resumed}`,
   };
 }
 
@@ -34,8 +38,8 @@ export function stateLine(g, autoResumed = null) {
  */
 export function cardActions(alert) {
   return (alert?.buttons ?? []).map((b) => {
-    if (b.label === "Pause agent") return { kind: "step", label: b.label, step: "pause", n: 2 };
-    if (b.label === "Resume agent") return { kind: "step", label: b.label, step: "resume", n: 4 };
+    if (b.label === "Pause agent") return { kind: "step", label: b.label, step: "pause", n: 3 };
+    if (b.label === "Resume agent") return { kind: "step", label: b.label, step: "resume", n: 5 };
     if (b.label === "Open in Phantom") return { kind: "note", text: "On the owner's phone, Open in Phantom opens this guard's stop page inside Phantom." };
     return { kind: "note", text: b.label };
   });
@@ -43,7 +47,7 @@ export function cardActions(alert) {
 
 /**
  * What a step shows for the reply to `action` (HTTP `status`, JSON `body`):
- * { tone: refused | ok | info | error, verdict, notes[], words[], link, meta, alert, alertTitles[], down, retryAfterMs }.
+ * { tone: refused | ok | info | error, verdict, notes[], words[], velocityWords[], link, meta, alert, alertTitles[], down, retryAfterMs }.
  */
 export function stepView(action, status, body) {
   if (status === 429) return { tone: "info", verdict: body?.error ?? "One action every 4 seconds.", notes: [], words: [], retryAfterMs: Number(body?.retryAfterMs) || 4_000 };
@@ -57,7 +61,7 @@ export function stepView(action, status, body) {
       down: status === 0 || status >= 500,
     };
   }
-  const v = { tone: "ok", verdict: "", notes: [], words: body.words ?? [], link: { href: body.tx.explorer, text: "Open the transaction on devnet" }, meta: `slot ${body.tx.slot}`, alert: null, alertTitles: [], down: false };
+  const v = { tone: "ok", verdict: "", notes: [], words: body.words ?? [], velocityWords: body.velocityWords ?? [], link: { href: body.tx.explorer, text: "Open the transaction on devnet" }, meta: `slot ${body.tx.slot}`, alert: null, alertTitles: [], down: false };
   if (body.autoResumed) v.notes.push(`The sandbox had been paused for ${inMinutes(body.autoResumed.pausedForSeconds)}, so it resumed the agent first.`);
   const alerts = body.alerts ?? [];
   if (action === "runaway" || action === "order-while-paused") {
@@ -70,17 +74,33 @@ export function stepView(action, status, body) {
       v.tone = "refused";
       v.verdict = `Refused on chain by ${d.name}: ${d.text}.`;
       const o = body.order;
-      if (action === "runaway" && d.rule === "G7") v.notes.push("The shared guard is paused right now, so it refused the order before looking at its size. Resume it (step 4) to see the size limit.");
+      if (action === "runaway" && d.rule === "G7") v.notes.push("The shared guard is paused right now, so it refused the order before looking at its size. Resume it (step 5) to see the size limit.");
       else if (action === "runaway") v.notes.push(`The test agent asked for ${o.sizeSol} SOL at $${o.priceUsd}. The guard recorded the refusal and Velocity never saw the order, so nothing can fill.`);
       else v.notes.push(`${o.sizeSol} SOL at $${o.priceUsd} is inside every limit; paused, the guard refuses it anyway.`);
     }
     const refused = alerts.find((a) => a.kind === "refused");
     if (action === "runaway" && refused) v.alert = refused;
     else v.alertTitles = alerts.map((a) => a.title);
+  } else if (action === "in-limit-order") {
+    const d = body.verdict, o = body.order, r = body.resting;
+    if (!d.accepted) {
+      v.tone = "refused";
+      v.verdict = `Refused on chain by ${d.name}: ${d.text}.`;
+    } else if (r) {
+      v.verdict = `Accepted on chain: inside every limit, so the guard sent it on to Velocity, where it rests as order ${r.id} (${r.sizeSol} SOL at $${r.priceUsd}).`;
+      if (body.replaced?.length) v.notes.push(`It replaced the agent's earlier resting ${orderIds(body.replaced)}, cancelled in the same transaction.`);
+      v.notes.push("Devnet has nobody to trade with, so it rests there until the agent is paused in step 3, which cancels it.");
+    } else {
+      v.tone = "info";
+      v.verdict = `Accepted on chain and sent to Velocity, but Velocity lists no resting order for it now (${o.sizeSol} SOL at $${o.priceUsd}); it may have filled.`;
+    }
+    v.alertTitles = alerts.map((a) => a.title);
   } else if (action === "pause") {
     v.verdict = "Paused, signed by the owner's key. New orders are now refused on chain.";
-    const n = body.cancelled?.length ?? 0;
-    v.notes.push(n ? `The same transaction cancelled the agent's ${orders(n)} resting on Velocity.` : "The agent had no orders resting on Velocity, so there was nothing to cancel.");
+    const done = body.cancelled ?? [], open = body.stillOpen ?? [];
+    if (done.length) v.notes.push(`The same transaction cancelled the agent's ${orderIds(done)} on Velocity; read back after it, Velocity no longer lists ${done.length === 1 ? "it" : "them"}.`);
+    if (open.length) v.notes.push(`Velocity still lists the agent's ${orderIds(open)} after the transaction.`);
+    if (!done.length && !open.length) v.notes.push("The agent had no orders resting on Velocity, so there was nothing to cancel.");
     if (body.note) v.notes.push(body.note);
     v.alertTitles = alerts.map((a) => a.title);
   } else if (action === "resume") {

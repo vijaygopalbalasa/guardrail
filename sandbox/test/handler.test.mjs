@@ -190,6 +190,23 @@ test("rate limit: a write still on its way blocks the next one even after 4 s", 
   assert.equal(sends(dev), 1);
 });
 
+test("rate limit: the 4 seconds count from when the previous write finished, so a press right after a slow answer waits", async () => {
+  const { post, clock, dev } = await setup();
+  const hold = holdNextSend(dev);
+  const first = post("runaway", { ip: "198.51.100.30" });
+  await hold.reached;
+  clock.t += 5_000; // a slow devnet: the write takes 5 s
+  hold.release();
+  assert.equal((await first).status, 200);
+  clock.t += 1_000; // pressed 1 s after that answer
+  const r = await post("pause", { ip: "198.51.100.31" });
+  assert.equal(r.status, 429);
+  assert.match(r.body.error, /another visitor pressed a moment ago/);
+  assert.equal(sends(dev), 1);
+  clock.t += WRITE_GAP_MS;
+  assert.equal((await post("pause", { ip: "198.51.100.31" })).status, 200);
+});
+
 test("rate limit: a write cut off mid-way does not hold the lock forever; it expires after 75 s", async () => {
   const { post, clock, dev } = await setup();
   assert.equal((await post("runaway", { ip: "198.51.100.20" })).status, 200);
@@ -206,44 +223,111 @@ test("rate limit: a write cut off mid-way does not hold the lock forever; it exp
   assert.equal((await post("resume", { ip: "198.51.100.22" })).status, 200);
 });
 
-test("auto-resume: paused over 3 minutes, the next status resumes it first (owner signs, read back from the logs)", async () => {
-  const { call, dev, owner } = await setup();
+test("status is read-only: it never sends a transaction, even after 3 minutes paused; it says the next action resumes it", async () => {
+  const { call, dev } = await setup();
   dev.pastPause(AUTO_RESUME_AFTER_MS + 1000);
   const r = await call("GET");
   assert.equal(r.status, 200);
-  assert.equal(r.body.guard.paused, false);
+  assert.equal(sends(dev), 0, "a GET never writes");
+  assert.equal(r.body.guard.paused, true);
+  assert.equal(r.body.guard.resumesOnNextAction, true);
+  assert.equal(r.body.guard.resumesInSeconds, 0);
+  assert.equal(r.body.autoResumed, undefined);
+});
+
+test("auto-resume: after 3 minutes paused, the next action resumes it first (owner signs, read back from the logs)", async () => {
+  const { post, dev, owner } = await setup();
+  dev.pastPause(AUTO_RESUME_AFTER_MS + 1000);
+  const r = await post("runaway");
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.autoResumed.pausedForSeconds, 181);
   assert.deepEqual(r.body.autoResumed.words, ["guard: paused = false"]);
   assert.match(r.body.autoResumed.tx.explorer, /^https:\/\/explorer\.solana\.com\/tx\/\w+\?cluster=devnet$/);
-  assert.equal(dev.sent.length, 1);
   assert.equal(dev.sent[0].signer, owner.publicKey);
   assert.deepEqual([...dev.sent[0].data[0]], [...setPausedIx(owner.publicKey, dev.guard, false).data]);
+  assert.equal(r.body.verdict.rule, "G1", "then the order meets the size limit, not the pause");
 });
 
-test("auto-resume waits: paused 2 minutes ago, the guard stays paused and the reply says when it resumes", async () => {
-  const { call, dev } = await setup();
+test("auto-resume waits: paused 2 minutes ago, the guard stays paused and the reply says when the next action resumes it", async () => {
+  const { call, post, dev } = await setup();
   dev.pastPause(120_000);
   const r = await call("GET");
   assert.equal(r.body.guard.paused, true);
   assert.equal(r.body.guard.resumesInSeconds, 60);
+  assert.equal(r.body.guard.resumesOnNextAction, false);
   assert.ok(r.body.guard.pausedSince);
-  assert.equal(r.body.autoResumed, undefined);
   assert.equal(sends(dev), 0);
+  const o = await post("runaway");
+  assert.equal(o.body.autoResumed, undefined, "too early: the runaway order meets the pause");
+  assert.equal(o.body.verdict.rule, "G7");
 });
 
-test("auto-resume never guesses: with no pause found or an unreadable history, the guard is left as it is", async () => {
+test("auto-resume never guesses: with no pause found or an unreadable history, the next action leaves the guard paused", async () => {
   const a = await setup();
   a.dev.state.paused = true; // paused, but no set_paused in the owner's history (not indexed yet, say)
-  let r = await a.call("GET");
-  assert.equal(r.body.guard.paused, true);
-  assert.equal(sends(a.dev), 0);
+  let r = await a.post("runaway");
+  assert.equal(r.body.autoResumed, undefined);
+  assert.equal(r.body.verdict.rule, "G7");
+  assert.equal(sends(a.dev), 1, "only the order");
   const b = await setup();
   b.dev.pastPause(AUTO_RESUME_AFTER_MS + 60_000);
   b.dev.state.fail.sigsError = true;
-  r = await b.call("GET");
+  r = await b.post("runaway");
   assert.equal(r.status, 200);
-  assert.equal(r.body.guard.paused, true);
-  assert.equal(sends(b.dev), 0);
+  assert.equal(r.body.verdict.rule, "G7");
+  assert.equal(sends(b.dev), 1);
+});
+
+test("an order inside the limits: accepted on chain and resting on Velocity, read back; the next one replaces it in one transaction", async () => {
+  const { post, dev, clock, agent } = await setup();
+  const r = await post("in-limit-order");
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.order, { side: "long", sizeSol: 0.1, priceUsd: 90.93 });
+  assert.equal(r.body.verdict.accepted, true);
+  assert.deepEqual(r.body.words, ["guard: order accepted, size 100000000 market 0"]);
+  assert.deepEqual(r.body.resting, { id: 100, sizeSol: 0.1, priceUsd: 90.93 });
+  assert.deepEqual(r.body.replaced, []);
+  assert.equal(dev.sent[0].signer, agent.publicKey);
+  assert.equal(r.body.guard.agentOpenOrders, 1);
+  clock.t += WRITE_GAP_MS;
+  const r2 = await post("in-limit-order");
+  assert.equal(r2.status, 200, JSON.stringify(r2.body));
+  assert.deepEqual(r2.body.replaced, [100]);
+  assert.equal(r2.body.resting.id, 101);
+  assert.deepEqual(r2.body.words, ["guard: cancel 100 forwarded", "guard: order accepted, size 100000000 market 0"]);
+  assert.equal(dev.sent.length, 2, "the cancel and the new order went in one transaction");
+  assert.deepEqual(dev.state.orders.map((o) => o.id), [101], "one resting agent order at a time");
+});
+
+test("an order inside the limits while the agent is paused: 409, nothing sent", async () => {
+  const { post, dev, clock } = await setup();
+  await post("pause");
+  clock.t += WRITE_GAP_MS;
+  const r = await post("in-limit-order");
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /paused right now/);
+  assert.equal(sends(dev), 1, "only the pause");
+});
+
+test("pause cancels the resting order and says so only after reading it gone from Velocity", async () => {
+  const { post, dev, clock } = await setup();
+  await post("in-limit-order");
+  clock.t += WRITE_GAP_MS;
+  const p = await post("pause");
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.deepEqual(p.body.cancelled, [100]);
+  assert.deepEqual(p.body.stillOpen, []);
+  assert.deepEqual(p.body.velocityWords, ["Instruction: CancelOrdersByIds"]);
+  assert.equal(p.body.guard.agentOpenOrders, 0);
+  // If Velocity did not remove it, the reply says so instead of claiming a cancel.
+  const b = await setup();
+  await b.post("in-limit-order");
+  b.clock.t += WRITE_GAP_MS;
+  b.dev.state.fail.cancelNoop = true;
+  const q = await b.post("pause");
+  assert.equal(q.status, 200);
+  assert.deepEqual(q.body.cancelled, []);
+  assert.deepEqual(q.body.stillOpen, [100]);
 });
 
 test("a runaway order after a stale pause: the sandbox resumes first, so the order meets G1, not G7", async () => {
@@ -256,7 +340,7 @@ test("a runaway order after a stale pause: the sandbox resumes first, so the ord
   assert.deepEqual(dev.sent.map((s) => s.programs.at(-1)), [GUARD_PROGRAM_ID, GUARD_PROGRAM_ID]);
 });
 
-test("the four steps: pause (alert), order while paused refused by G7 (alert), resume (alert); trading order-while-paused sends nothing", async () => {
+test("the steps: pause (alert), order while paused refused by G7 (alert), resume (alert); trading order-while-paused sends nothing", async () => {
   const { post, dev, clock, owner } = await setup();
   const early = await post("order-while-paused");
   assert.equal(early.status, 409);

@@ -92,7 +92,7 @@ const sigOk = (message, sig, key) => verify(null, message, createPublicKey({ key
 /**
  * fakeDevnet({ owner, agent, clock }) -> { fetchImpl, state, calls, sent }.
  * `clock.t` is the test's time in ms (the handler's `now`); block times follow it.
- * state.fail: { down, http429: n, sendError, hold: { reached(), until }, txErr, noEvent, mismatch, noLogs, statusNever, sigsError, genesis, failIf(tx) }.
+ * state.fail: { down, http429: n, sendError, hold: { reached(), until }, cancelNoop, txErr, noEvent, mismatch, noLogs, statusNever, sigsError, genesis, failIf(tx) }.
  */
 export async function fakeDevnet({ owner, agent, clock, oraclePrice = 91_390_000n }) {
   const a = await addressesFor(owner);
@@ -158,7 +158,7 @@ export async function fakeDevnet({ owner, agent, clock, oraclePrice = 91_390_000
         if (t.keys[ix.accounts[2]] !== owner || !signer(ix.accounts[2])) throw { preflight: "custom program error: 0x1770" };
         const n = d.readUInt32LE(8);
         const ids = Array.from({ length: n }, (_, i) => d.readUInt32LE(12 + 4 * i));
-        s.orders = s.orders.filter((o) => !ids.includes(o.id));
+        if (!s.fail.cancelNoop) s.orders = s.orders.filter((o) => !ids.includes(o.id));
         logs.push("Program log: Instruction: CancelOrdersByIds");
       } else throw { preflight: `unknown instruction for ${prog}` };
       logs.push(`Program ${prog} consumed 32022 of 799848 compute units`, `Program ${prog} success`);

@@ -1,16 +1,19 @@
 #!/usr/bin/env node
-// End to end against a running sandbox (a Vercel deployment, or sandbox/dev-server.mjs): the status, then the four steps in
-// order (runaway order, pause, order while paused, resume) and a write pressed too soon (refused, nothing sent). Every
-// signature the sandbox returns is read again straight from devnet, not through the sandbox, and its logs must say what
-// the sandbox claimed: the guard's verdict event, the guard's own log line, and which key signed.
+// End to end against a running sandbox (a Vercel deployment, or sandbox/dev-server.mjs): the status, then the five steps in
+// order (runaway order, an order inside the limits that rests on Velocity, pause that cancels it, order while paused, resume)
+// and a write pressed too soon (refused, nothing sent). Every signature the sandbox returns is read again straight from
+// devnet, not through the sandbox, and its logs must say what the sandbox claimed: the guard's verdict event, the guard's and
+// Velocity's own log lines, and which key signed; the resting order and its cancel are read from the Velocity account itself.
 //   node sandbox/e2e.mjs <base url> [--out <file>] [--auto-resume]
-// --auto-resume then pauses, waits 3 minutes, and checks that the next status resumes the guard first (about 4 minutes). The
-// sandbox is shared, so if another visitor's request resumes it first, that step is reported as inconclusive, not as a pass.
+// --auto-resume then pauses, waits 3 minutes, checks that a status read sends nothing, and that the next action resumes the
+// guard first (about 4 minutes). The sandbox is shared, so if another visitor's action resumes it first, that step is reported
+// as inconclusive, not as a pass.
 // Run against a deployment, it writes notes/sandbox-e2e-devnet.txt.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkedGuard, decodeEvents } from "../dashboard/guard-view.js";
-import { guardWords } from "./chain.mjs";
+import { checkedGuard, checkedVelocityUser, decodeEvents } from "../dashboard/guard-view.js";
+import { addressesFor } from "../dashboard/setup-tx.js";
+import { guardWords, velocityWords } from "./chain.mjs";
 
 const base = process.argv[2]?.replace(/\/+$/, "");
 if (!base || !/^https?:\/\//.test(base)) { console.error("usage: node sandbox/e2e.mjs <base url> [--out <file>] [--auto-resume]"); process.exit(2); }
@@ -45,13 +48,16 @@ async function rpc(method, params) {
     } catch (e) { if (i >= 6) throw e; await sleep(1500 * i); }
   }
 }
-async function guardOnDevnet(address) {
+async function infoOnDevnet(address) {
   const r = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
-  return checkedGuard(r.value ? { owner: r.value.owner, data: Buffer.from(r.value.data[0], "base64") } : null);
+  return r.value ? { owner: r.value.owner, data: Buffer.from(r.value.data[0], "base64") } : null;
 }
+const guardOnDevnet = async (address) => checkedGuard(await infoOnDevnet(address));
+/** The Velocity account's open order ids, read straight from devnet. */
+const ordersOnDevnet = async (velocityUser) => checkedVelocityUser(await infoOnDevnet(velocityUser)).orders;
 
 /** Reads the transaction straight from devnet and checks the sandbox's claims against its logs. */
-async function onDevnet(label, sig, { signer, who, guard, rule, paused }) {
+async function onDevnet(label, sig, { signer, who, guard, rule, paused, accepted, velocity }) {
   let t = null;
   for (let i = 0; i < 20 && !t; i++) { t = await rpc("getTransaction", [sig, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]); if (!t) await sleep(1000); }
   if (!check(Boolean(t), `${label}: devnet has the transaction https://explorer.solana.com/tx/${sig}?cluster=devnet`)) return;
@@ -64,6 +70,12 @@ async function onDevnet(label, sig, { signer, who, guard, rule, paused }) {
     check(ev.length === 1 && !ev[0].accepted && Number(ev[0].rule) === rule, `${label}: the guard's OrderChecked event on devnet: refused, rule G${rule}, value ${ev[0]?.value}, cap ${ev[0]?.cap}`);
     check(words.some((w) => w.startsWith(`guard REFUSED (rule ${rule})`)), `${label}: the guard's own words on devnet: "${words.join(" / ")}"`);
   }
+  if (accepted) {
+    const ev = decodeEvents(logs, guard);
+    check(ev.length === 1 && ev[0].accepted, `${label}: the guard's OrderChecked event on devnet: accepted, size ${Number(ev[0]?.size) / 1e9} SOL`);
+    check(words.includes(`guard: order accepted, size ${ev[0]?.size} market 0`), `${label}: the guard's own words on devnet: "${words.join(" / ")}"`);
+  }
+  if (velocity) check(velocityWords(logs).includes(velocity), `${label}: Velocity's own words on devnet: "${velocityWords(logs).join(" / ")}"`);
   if (paused !== undefined) check(words.includes(`guard: paused = ${paused}`), `${label}: the guard's own words on devnet: "${words.join(" / ")}"`);
 }
 
@@ -74,6 +86,7 @@ if (!check(s.status === 200 && s.body.ok && s.body.network === "devnet", `status
   process.exit(1);
 }
 const G = s.body.guard;
+const VU = (await addressesFor(G.owner)).velocityUser;
 log(`sandbox guard ${G.address} (owner ${G.owner}, agent ${G.agent}): ${G.paused ? "PAUSED" : "trading"}, ${G.refusedTotal} refused so far; limits ${G.limits.orderSol} SOL per order, ${G.limits.exposureSol} SOL at risk, band ${G.limits.bandPct}%; oracle $${G.oracleUsd}`);
 if (G.paused) {
   await gap();
@@ -95,58 +108,66 @@ check(early.status === 429, `a second write within 4 s: HTTP ${early.status}: "$
 check(!(await guardOnDevnet(G.address)).paused, "the guard on devnet is still trading: the early press sent nothing");
 
 await gap();
+const io = await api("in-limit-order");
+const rest = io.body.resting;
+if (check(io.status === 200 && io.body.verdict?.accepted && rest, `2. order inside the limits: HTTP ${io.status} in ${io.ms} ms: ${io.body.order?.sizeSol} SOL at $${io.body.order?.priceUsd} -> ${rest ? `accepted, resting on Velocity as order ${rest.id}` : io.body.error ?? JSON.stringify(io.body.verdict)}${io.body.replaced?.length ? ` (replaced order ${io.body.replaced.join(", ")})` : ""}`)) {
+  await onDevnet("2. order inside the limits", io.body.tx.signature, { signer: G.agent, who: "agent", guard: G.address, accepted: true, velocity: "Instruction: PlacePerpOrder" });
+  const o = (await ordersOnDevnet(VU)).find((x) => x.orderId === rest.id);
+  check(Boolean(o) && Number(o.size) / 1e9 === rest.sizeSol && Number(o.price) / 1e6 === rest.priceUsd && Number(o.filled) === 0, `2. Velocity's account on devnet lists order ${rest.id} open: ${o ? `${o.side} ${Number(o.size) / 1e9} SOL at $${Number(o.price) / 1e6}, filled ${o.filled}` : "not found"}`);
+}
+
+await gap();
 const pa = await api("pause");
-if (check(pa.status === 200 && pa.body.words?.includes("guard: paused = true"), `2. pause: HTTP ${pa.status} in ${pa.ms} ms: ${pa.body.words?.join(" / ") ?? pa.body.error}; agent orders cancelled: ${pa.body.cancelled?.length ?? "?"}; alert "${pa.body.alerts?.[0]?.title}"`)) {
-  await onDevnet("2. pause", pa.body.tx.signature, { signer: G.owner, who: "owner", paused: true });
-  check((await guardOnDevnet(G.address)).paused, "2. the guard account on devnet reads paused");
+if (check(pa.status === 200 && pa.body.words?.includes("guard: paused = true"), `3. pause: HTTP ${pa.status} in ${pa.ms} ms: ${pa.body.words?.join(" / ") ?? pa.body.error}; cancelled ${JSON.stringify(pa.body.cancelled)}, still open ${JSON.stringify(pa.body.stillOpen)}; alert "${pa.body.alerts?.[0]?.title}"`)) {
+  await onDevnet("3. pause", pa.body.tx.signature, { signer: G.owner, who: "owner", paused: true, velocity: rest ? "Instruction: CancelOrdersByIds" : undefined });
+  check((await guardOnDevnet(G.address)).paused, "3. the guard account on devnet reads paused");
+  if (rest) {
+    check(pa.body.cancelled?.includes(rest.id) && !pa.body.stillOpen?.length, `3. the sandbox says it cancelled order ${rest.id}`);
+    check(!(await ordersOnDevnet(VU)).some((x) => x.orderId === rest.id), `3. Velocity's account on devnet no longer lists order ${rest.id}: the pause cancelled it`);
+  }
 }
 
 await gap();
 const op = await api("order-while-paused");
-if (check(op.status === 200 && op.body.verdict?.rule === "G7", `3. order while paused: HTTP ${op.status} in ${op.ms} ms: ${op.body.order?.sizeSol} SOL at $${op.body.order?.priceUsd} -> ${op.body.verdict ? `refused by ${op.body.verdict.name}` : op.body.error}; alert "${op.body.alerts?.[0]?.title}": "${op.body.alerts?.[0]?.text}"`)) {
-  await onDevnet("3. order while paused", op.body.tx.signature, { signer: G.agent, who: "agent", guard: G.address, rule: 7 });
+if (check(op.status === 200 && op.body.verdict?.rule === "G7", `4. order while paused: HTTP ${op.status} in ${op.ms} ms: ${op.body.order?.sizeSol} SOL at $${op.body.order?.priceUsd} -> ${op.body.verdict ? `refused by ${op.body.verdict.name}` : op.body.error}; alert "${op.body.alerts?.[0]?.title}": "${op.body.alerts?.[0]?.text}"`)) {
+  await onDevnet("4. order while paused", op.body.tx.signature, { signer: G.agent, who: "agent", guard: G.address, rule: 7 });
 }
 
 await gap();
 const re = await api("resume");
-if (check(re.status === 200 && re.body.words?.includes("guard: paused = false"), `4. resume: HTTP ${re.status} in ${re.ms} ms: ${re.body.words?.join(" / ") ?? re.body.error}; alert "${re.body.alerts?.[0]?.title}"`)) {
-  await onDevnet("4. resume", re.body.tx.signature, { signer: G.owner, who: "owner", paused: false });
-  check(!(await guardOnDevnet(G.address)).paused, "4. the guard account on devnet reads trading");
-}
-
-/** The owner's first resume after `since` (unix seconds), read from devnet: { signature, after (s) } or null. */
-async function ownerResumeAfter(owner, since) {
-  const sigs = await rpc("getSignaturesForAddress", [owner, { limit: 10, commitment: "confirmed" }]);
-  for (const sig of [...sigs].reverse()) {
-    if (sig.err || !sig.blockTime || sig.blockTime <= since) continue;
-    const t = await rpc("getTransaction", [sig.signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
-    if (guardWords(t?.meta?.logMessages ?? []).includes("guard: paused = false")) return { signature: sig.signature, after: sig.blockTime - since };
-  }
-  return null;
+if (check(re.status === 200 && re.body.words?.includes("guard: paused = false"), `5. resume: HTTP ${re.status} in ${re.ms} ms: ${re.body.words?.join(" / ") ?? re.body.error}; alert "${re.body.alerts?.[0]?.title}"`)) {
+  await onDevnet("5. resume", re.body.tx.signature, { signer: G.owner, who: "owner", paused: false });
+  check(!(await guardOnDevnet(G.address)).paused, "5. the guard account on devnet reads trading");
 }
 
 let inconclusive = 0;
+/** The owner's newest transaction signature on devnet. */
+const ownerNewest = async () => (await rpc("getSignaturesForAddress", [G.owner, { limit: 1, commitment: "confirmed" }]))[0]?.signature ?? null;
+
 if (process.argv.includes("--auto-resume")) {
   await gap();
   const p = await api("pause");
-  check(p.status === 200, `5. pause again and leave it: HTTP ${p.status}, tx ${p.body.tx?.signature}`);
-  // The sandbox is shared: any request after 3 minutes resumes it (an open product page reads the status every 45 s), so ask
-  // right after 3 minutes, counted from the pause's own block time.
+  check(p.status === 200, `6. pause again and leave it: HTTP ${p.status}, tx ${p.body.tx?.signature}`);
+  // The sandbox is shared: another visitor's action after 3 minutes also resumes it, so act right after 3 minutes, counted
+  // from the pause's own block time.
   const pausedAt = p.body.tx?.blockTime ?? Math.floor(Date.now() / 1000);
-  log("5. waiting until 3 minutes and 2 seconds after the pause's block time, without touching the sandbox...");
+  log("6. waiting until 3 minutes and 2 seconds after the pause's block time, without touching the sandbox...");
   await sleep(Math.min(200_000, Math.max(0, (pausedAt + 182) * 1000 - Date.now())));
+  const before = await ownerNewest();
   const st = await api("status");
-  const ar = st.body.autoResumed;
+  await sleep(2_000);
+  check(st.status === 200 && st.body.guard?.paused === true && st.body.guard?.resumesOnNextAction === true && (await ownerNewest()) === before && (await guardOnDevnet(G.address)).paused,
+    `6. a status read 3 minutes later sends nothing: it says "paused, the next action resumes it first", the owner signed nothing new and the guard on devnet still reads paused`);
+  const ra2 = await api("runaway");
+  const ar = ra2.body.autoResumed;
   if (ar?.tx?.signature) {
-    if (check(st.status === 200 && st.body.guard?.paused === false, `5. this run's status resumed it first: paused for ${ar.pausedForSeconds} s, tx ${ar.tx.signature}`)) {
-      await onDevnet("5. auto-resume", ar.tx.signature, { signer: G.owner, who: "owner", paused: false });
+    if (check(ra2.status === 200 && ra2.body.verdict?.rule === "G1", `6. the next action resumed it first: paused for ${ar.pausedForSeconds} s, tx ${ar.tx.signature}; then the order met G1, not G7`)) {
+      await onDevnet("6. auto-resume", ar.tx.signature, { signer: G.owner, who: "owner", paused: false });
     }
-  } else if (st.status === 200 && st.body.guard?.paused === false) {
-    // Another request got there first. Shown from the chain, not counted: devnet cannot tell an auto-resume from a Resume press.
-    const r = await ownerResumeAfter(G.owner, pausedAt);
+  } else if (ra2.status === 200 && ra2.body.verdict?.rule === "G1") {
     inconclusive++;
-    log(`INCONCLUSIVE 5. another request resumed the guard before this run asked${r ? `, ${r.after} s after the pause (https://explorer.solana.com/tx/${r.signature}?cluster=devnet)` : ""}; not counted, since devnet cannot tell the sandbox's auto-resume from a visitor's Resume`);
-  } else check(false, `5. 3 minutes after the pause, the status did not resume the guard: HTTP ${st.status}, ${st.body.error ?? `paused ${st.body.guard?.paused}`}`);
+    log("INCONCLUSIVE 6. another visitor's action resumed the guard before this run's; not counted");
+  } else check(false, `6. 3 minutes after the pause, the next action did not resume the guard: HTTP ${ra2.status}, ${ra2.body.error ?? ra2.body.verdict?.rule}`);
 }
 
 const end = await api("status");
