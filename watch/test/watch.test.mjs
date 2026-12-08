@@ -25,6 +25,16 @@ test("ntfy: posts the text with a tap-to-open pause action; refuses short, guess
   assert.equal(f.calls[0].init.body, alert.text);
 });
 
+test("ntfy priority: a refusal or a pause pops up on the phone (high); a status note stays quiet (default)", async () => {
+  const f = fakeFetch();
+  const send = makeSender("ntfy:guardrail-demo-7f3k2", {}, f);
+  await send(alert);
+  await send({ kind: "paused", text: "The agent is paused.", action: alert.action });
+  await send({ kind: "near-cap", text: "1,051 of the 1,200 daily notional cap used today (88%).", action: alert.action });
+  await send({ kind: "reset", text: "x" });
+  assert.deepEqual(f.calls.map((c) => c.init.headers.Priority), ["high", "high", "default", "default"]);
+});
+
 test("phoneView: exactly the title, text and buttons the ntfy push carries (the sandbox page shows this)", async () => {
   const v = phoneView(alert);
   const f = fakeFetch();

@@ -52,7 +52,9 @@ export function makeSender(spec, env = process.env, fetchImpl = fetch) {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(topic)) throw new Error("ntfy topic: 8 to 64 letters, digits, - or _ (pick a hard-to-guess one)");
     return async (a) => {
       const v = phoneView(a);
-      const headers = { Title: v.title, Tags: a.kind === "refused" ? "no_entry" : a.kind === "paused" ? "pause_button" : "warning" };
+      // A refusal or a pause is what the owner must see now: high priority makes the phone pop it up over other apps.
+      const urgent = a.kind === "refused" || a.kind === "paused";
+      const headers = { Title: v.title, Tags: a.kind === "refused" ? "no_entry" : a.kind === "paused" ? "pause_button" : "warning", Priority: urgent ? "high" : "default" };
       if (a.action) { headers.Click = a.action.url; headers.Actions = v.buttons.map((b) => `view, ${b.label}, ${b.url}`).join("; "); }
       const r = await fetchImpl(`https://ntfy.sh/${topic}`, { method: "POST", headers, body: v.text });
       if (!r.ok) throw new Error(`ntfy ${r.status}`);
