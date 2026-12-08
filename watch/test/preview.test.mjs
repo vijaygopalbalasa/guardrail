@@ -28,7 +28,7 @@ test("G1 order size comes first", () => {
 
 test("no price = refused by the band (the guard needs a worst price)", () => {
   const v = preview(g, today, flat, oracle, parseOrder("buy 2"));
-  assert.equal(v.rule, "G6"); assert.match(v.text, /needs a price/);
+  assert.equal(v.rule, "G6"); assert.match(v.text, /the guard only takes orders with a limit price/);
 });
 
 test("G6 price band: 3% above the oracle with a 2% band is refused; 1% is not", () => {

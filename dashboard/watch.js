@@ -1,7 +1,7 @@
 // Guardrail product page: the live "try an order" preview against the demo guard on devnet, the stage slider, entrances.
 // Rendering uses textContent only. Without script the page reads in full (the first verdict is in the HTML).
 import { accountInfo, checkedGuard, checkedVelocityUser, b58encode, PERP0, VELOCITY_PROGRAM_ID } from "./guard-view.js?v=36";
-import { parseOrder, preview } from "./preview.js?v=1";
+import { parseOrder, preview } from "./preview.js?v=2";
 
 document.documentElement.classList.add("js");
 const $ = (id) => document.getElementById(id);
@@ -26,12 +26,16 @@ async function loadLive() {
   live.pos = { base: p.base, openBids: p.openBids, openAsks: p.openAsks };
 }
 
+// Prices rounded to the half dollar, from the live oracle (examples and the input hint).
+const usdNow = () => Number(live.oracle) / 1e6;
+const half = (x) => (Math.round(x * 2) / 2).toString();
+
 function show(text) {
   const order = parseOrder(text);
   const verdict = $("verdict"), push = $("push");
   if (!live.g) return;
   const v = preview(live.g, live.today, live.pos, live.oracle, order);
-  verdict.textContent = v.text;
+  verdict.textContent = order.help ? `Try "buy 2 SOL at ${half(usdNow())}" or "sell 1 SOL at ${half(usdNow() + 0.5)}".` : v.text;
   verdict.classList.toggle("is-ok", v.accepted);
   verdict.classList.toggle("is-refused", !v.accepted && !order.error);
   push.hidden = v.accepted || !v.rule;
@@ -45,8 +49,8 @@ for (const b of document.querySelectorAll(".examples button")) {
 }
 loadLive()
   .then(() => {
-    const p = Number(live.oracle) / 1e6;
-    const r = (x) => (Math.round(x * 2) / 2).toString();
+    const p = usdNow();
+    const r = half;
     const ex = [`buy 3 SOL at ${r(p)}`, `buy 2 SOL at ${r(p * 1.04)}`, `buy 4 SOL at ${r(p - 0.5)}`];
     document.querySelectorAll(".examples button").forEach((b, i) => { b.dataset.order = ex[i]; b.textContent = ex[i]; });
     input.value = `buy 16 SOL at ${r(p)}`;

@@ -10,6 +10,8 @@ const $ = (id) => document.getElementById(id);
 const steps = new Map([...document.querySelectorAll(".step[data-action]")].map((li) => [li.dataset.action, li]));
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let busy = false;
+// What this visit's own results showed: the ending's summary is shown only when every part of it is true.
+const visit = { refusedTooBig: false, accepted: false, pauseCancelled: false, refusedPaused: false, resumed: false };
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -43,7 +45,6 @@ function showState(g, autoResumed) {
   const s = stateLine(g, autoResumed);
   $("live-state").textContent = s.text;
   setTone(s.tone);
-  if (Number.isFinite(g.oracleUsd)) $("live-oracle").textContent = `$${g.oracleUsd.toFixed(2)}`;
 }
 const down = (on) => { $("live-down").hidden = !on; };
 const setNext = (action) => { for (const [a, li] of steps) li.classList.toggle("is-next", a === action); };
@@ -100,7 +101,8 @@ function render(li, v, ms) {
     const note = el("p", "out-note", "Written by the watcher's own code from the guard account before and after this order.");
     const act = cardActions(v.alert).find((a) => a.kind === "step");
     const stop = v.alert.buttons[0]?.url;
-    if (act && stop) note.append(` ${act.label} runs step ${act.n} here: the demo server signs what the owner's wallet signs on `, link("", "this guard's stop page", stop), ".");
+    if (act && stop && act.step === "pause") note.append(" On the owner's phone, Pause agent opens ", link("", "this guard's stop page", stop), ". Step 3 below signs the same pause; send step 2's order first so the pause has an order to cancel.");
+    else if (act && stop) note.append(` On the owner's phone, ${act.label} opens `, link("", "this guard's stop page", stop), `. Step ${act.n} below signs the same.`);
     kids.push(note);
   }
   if (v.alertTitles?.length) kids.push(el("p", "out-note", `Phone alert: ${v.alertTitles.join("; ")}.`));
@@ -140,9 +142,42 @@ async function press(action, li, from = null) {
   render(li, v, res.ms);
   if (res.body?.guard) showState(res.body.guard, res.body.autoResumed);
   down(v.down);
-  if (res.body?.ok) { li.classList.add("is-done"); setNext(ORDER[(ORDER.indexOf(action) + 1) % ORDER.length]); }
-  else if (res.status === 409) setNext(nextAfterRefusal(action));
+  if (res.body?.ok) {
+    li.classList.add("is-done");
+    note(action, res.body);
+    const next = action === "resume" ? null : ORDER[ORDER.indexOf(action) + 1];
+    setNext(next);
+    if (next) out.append(nextButton(next));
+    else showEnding();
+  } else if (res.status === 409) setNext(nextAfterRefusal(action));
   setBusy(false);
+}
+
+/** Records what a successful reply showed, for the ending's summary. */
+function note(action, body) {
+  if (action === "runaway") visit.refusedTooBig = body.verdict?.rule === "G1";
+  if (action === "in-limit-order") visit.accepted = Boolean(body.verdict?.accepted && body.resting);
+  if (action === "pause") visit.pauseCancelled = (body.cancelled?.length ?? 0) > 0;
+  if (action === "order-while-paused") visit.refusedPaused = body.verdict?.rule === "G7";
+  if (action === "resume") visit.resumed = true;
+}
+
+/** "Next: 2. Send an order inside the limits": scrolls the next step to the top and focuses its button. */
+function nextButton(action) {
+  const li = steps.get(action);
+  const b = el("button", "next-btn", `Next: ${li.querySelector(".step-n").textContent}. ${li.querySelector(".step-btn").textContent}`);
+  b.type = "button";
+  b.addEventListener("click", () => {
+    li.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    li.querySelector(".step-btn").focus({ preventScroll: true });
+  });
+  return b;
+}
+
+/** The ending, only when all five steps are done in this visit and its summary is true for what they showed. */
+function showEnding() {
+  const all = [...steps.values()].every((li) => li.classList.contains("is-done"));
+  $("live-end").hidden = !(all && Object.values(visit).every(Boolean));
 }
 
 /** One press sent, waiting out the 4 s limit once if the sandbox asks. */

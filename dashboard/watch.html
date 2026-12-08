@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Onest:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./watch.css?v=4">
+<link rel="stylesheet" href="./watch.css?v=5">
 </head>
 <body>
 
@@ -36,10 +36,10 @@
 <main>
   <section class="live" id="live" aria-labelledby="live-label">
     <div class="live-intro">
-      <h2 class="live-title" id="live-label">Try it: no wallet needed</h2>
-      <p class="live-lead">Five buttons, five real transactions on Solana devnet. A test agent breaks its limit and the chain refuses it; an order inside the limits goes through and rests; then you pause the agent the way its owner would from the alert, which also cancels that order.</p>
-      <p class="live-fine">A shared sandbox guard on devnet. This demo server holds the guard's owner key and its agent key and signs for you, so anyone can press these buttons. Nothing here has value.</p>
-      <p class="live-fine">Devnet's SOL price feed is devnet-only and weeks stale: it reads <span id="live-oracle">about $66</span> now, and the four stages further down are a Nov 22 snapshot from when it read about $91. That stale price is also why devnet orders rest and never fill.</p>
+      <p class="live-kicker">Guardrail: an on-chain guard for AI agents that trade Solana perps</p>
+      <h2 class="live-title" id="live-label">Try it live</h2>
+      <p class="live-lead">Five buttons, five real Solana devnet transactions, no wallet needed. Watch the guard refuse a runaway order on chain, let a small one through, and cancel it when the owner pauses the agent.</p>
+      <p class="live-fine">A shared devnet sandbox: this server holds the test owner and agent keys and signs for you. Nothing here has value.</p>
       <div class="live-state" id="live-state" role="status" aria-live="polite">Reading the sandbox guard on devnet...</div>
       <noscript><p class="live-fine">These buttons need JavaScript. The recorded run is linked below.</p></noscript>
     </div>
@@ -49,7 +49,7 @@
           <span class="step-n" aria-hidden="true">1</span>
           <div class="step-copy">
             <button class="step-btn" type="button" disabled>Send a runaway order</button>
-            <p class="step-what">The test agent asks for 8 SOL in one order. Its owner allowed 4 SOL. Then see the alert your phone would get, and press its Pause agent.</p>
+            <p class="step-what">The test agent asks for 8 SOL in one order. Its owner allowed 4 SOL. You also see the alert the owner's phone would get.</p>
           </div>
         </div>
         <div class="step-out" aria-live="polite"></div>
@@ -95,17 +95,22 @@
         <div class="step-out" aria-live="polite"></div>
       </li>
     </ol>
+    <div class="live-end" id="live-end" hidden>
+      <p class="live-end-line">Done: five real transactions on Solana devnet. The guard refused two orders on chain (one too big, one sent while paused), let one through, and the owner's pause cancelled it.</p>
+      <p class="live-end-actions"><a class="btn" href="./setup.html">Set up your own guard</a> <a class="btn btn-quiet" href="https://github.com/vijaygopalbalasa/guardrail">Read the code</a></p>
+      <p class="live-end-fine">Your own guard needs a devnet wallet such as Phantom and about 0.06 devnet SOL.</p>
+    </div>
     <div class="live-down" id="live-down" aria-live="polite" hidden>The sandbox server is not answering right now. The same steps were recorded on devnet with every transaction: <a href="https://github.com/vijaygopalbalasa/guardrail/blob/master/notes/sandbox-e2e-devnet.txt">read the recorded run</a>.</div>
   </section>
 
   <section class="try" id="try" aria-labelledby="try-label">
-    <h2 class="sr" id="try-label">Try an order against a live guard</h2>
+    <h2 class="try-label" id="try-label">Type an order your agent might send</h2>
     <label class="try-input" data-ui>
       <span class="sr">An order your agent might send</span>
       <input id="order" type="text" value="buy 16 SOL at 91" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="text">
     </label>
     <div class="answer" data-ui aria-live="polite">
-      <p class="verdict is-refused" id="verdict">Refused on chain by G1: 16 SOL in one order, limit 4 SOL. Nothing reaches Velocity.</p>
+      <p class="verdict is-refused" id="verdict">Would be refused on chain by G1: 16 SOL in one order, limit 4 SOL. Nothing would reach Velocity.</p>
       <div class="push" id="push">
         <span class="push-app">ntfy</span>
         <span class="push-title" id="push-title">Guardrail refused your agent (G1)</span>
@@ -160,6 +165,7 @@
         <li>Your phone buzzes</li>
         <li>One tap stops it</li>
       </ol>
+      <p class="how-note">Recorded on devnet between Nov 22 and Dec 2, when the devnet SOL feed read about $91.</p>
     </div>
   </section>
 
@@ -204,7 +210,7 @@
   <span class="foot-end">2026, devnet. Photos: lee Scott, Caleb Ralston (Unsplash)</span>
 </footer>
 
-<script type="module" src="./watch.js?v=2"></script>
-<script type="module" src="./sandbox.js?v=4"></script>
+<script type="module" src="./watch.js?v=3"></script>
+<script type="module" src="./sandbox.js?v=5"></script>
 </body>
 </html>
