@@ -356,7 +356,7 @@ function alertsBlock(guard) {
   if (!topic || !/^gr-[A-Za-z0-9]{20}$/.test(topic)) { topic = newTopic(); try { localStorage.setItem(`gr-topic-${guard}`, topic); } catch { /* fine */ } }
   const a = alertsSetup({ guard, topic, site: location.origin });
   return [
-    el("h3", {}, "Get an alert on your phone, and stop the agent in one tap"),
+    el("h3", {}, "Get an alert on your phone, and stop the agent with one signature"),
     el("p", { className: "note" }, "1. Install the free ntfy app (Android or iOS) and subscribe to your topic: ",
       el("a", { href: a.subscribeUrl, target: "_blank", rel: "noopener noreferrer" }, topic),
       ". Anyone who knows a topic can read it, so keep this one to yourself."),

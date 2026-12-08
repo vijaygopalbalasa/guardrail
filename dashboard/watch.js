@@ -64,7 +64,7 @@ const STAGES = [
   ["The agent asks", "A runaway test agent, scripted to double a losing long and bid lower each step, already has 3.5 SOL of bids resting and asks for 4 SOL more. The owner allowed 6 SOL at risk."],
   ["The chain refuses", "The guard program checks the order inside the same transaction and records a refusal. Velocity never sees it, so nothing can fill."],
   ["Your phone buzzes", "The watcher reads the guard every 10 seconds. The first refusal alerts at once; the rest of the minute arrives as one summary, so a runaway does not flood you."],
-  ["One tap stops it", "The alert opens the stop page in Phantom. One signature pauses the agent and cancels the orders it placed. Exits still pass, so it is never trapped."],
+  ["One signature stops it", "The alert opens the stop page in the owner's wallet. One signature pauses the agent and cancels the orders it placed. Exits still pass, so it is never trapped."],
 ];
 const stage = $("stage");
 const names = [...document.querySelectorAll(".stage-names li")];
