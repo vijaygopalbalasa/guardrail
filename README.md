@@ -7,7 +7,7 @@ Devnet only, so trying it costs nothing.
 Start here: **[guardrail-perps.vercel.app/watch.html#live](https://guardrail-perps.vercel.app/watch.html#live)**. Five
 buttons, no wallet: a test agent's runaway order is refused on chain and you see the alert the owner's phone would get; an
 order inside the limits is accepted and rests on Velocity; you pause the agent, which cancels that order; its next order is
-refused as paused; you resume it. Every step is a real devnet transaction, read back from its logs. Judges: the five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md).
+refused as paused; you resume it. Every step is a real devnet transaction, read back from its logs. Judges: the five-minute path with every limit and where it is proven is in [JUDGES.md](JUDGES.md). Pitch video (2:57): [guardrail-pitch.vercel.app](https://guardrail-pitch.vercel.app).
 
 | | Built during the hackathon (Dec 1 to 8) | Built before Dec 1 |
 |---|---|---|
