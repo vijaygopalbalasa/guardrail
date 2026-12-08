@@ -16,7 +16,7 @@ test("parse: buy/sell, size in SOL, optional price; anything else is a plain err
   assert.deepEqual(parseOrder("buy 16 SOL at 140"), { side: "long", size: 16_000_000_000n, price: 140_000_000n });
   assert.deepEqual(parseOrder("Sell 0.5 sol @ 139.25"), { side: "short", size: 500_000_000n, price: 139_250_000n });
   assert.deepEqual(parseOrder("buy 2"), { side: "long", size: 2_000_000_000n, price: null });
-  assert.match(parseOrder("hello").error, /buy 2 SOL at 140/);
+  assert.match(parseOrder("hello").error, /Try "buy 2 SOL at" a price near the oracle/);
   assert.match(parseOrder("buy 0 SOL").error, /more than 0/);
 });
 
