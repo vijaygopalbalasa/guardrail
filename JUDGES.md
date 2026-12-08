@@ -22,7 +22,8 @@ instruction; what is new is that the owner hears about it and can stop the agent
   transaction, read back from its logs before the page shows it (`sandbox/`, `notes/sandbox-e2e-devnet.txt`).
 - One page, no install: [watch.html](https://guardrail-perps.vercel.app/watch.html) (type an order, see the verdict from the live devnet guard).
 - No npm install, 30 seconds after cloning: `node watch/watch.mjs --guard HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg --once` reads the demo guard
-  on devnet (no key). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app.
+  on devnet (no key). Drop `--once` and add `--notify ntfy:<a long random topic>` to get alerts in the ntfy app (on Android, turn on Instant delivery in
+  the topic's Subscription settings; the default Firebase delivery showed nothing for about ten minutes on our Seeker).
 - The stop page for the same guard: [stop.html](https://guardrail-perps.vercel.app/stop.html?guard=HMwVJCozmVJ2qL992oFnWTKetXNgtSYbbRqyExEMC3qg).
   Only the owner wallet gets a button; one signature pauses the agent and cancels the orders the agent placed (never the owner's own).
 - Receipts: `notes/watch-runaway-devnet.txt` (a fresh devnet guard on Dec 2 and the runaway agent: 31 refusals on chain, 4 phone

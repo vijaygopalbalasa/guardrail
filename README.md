@@ -51,7 +51,9 @@ the agent meant a command line. Now the owner's phone hears about it and one sig
 ```
 node watch/watch.mjs --guard <your guard address> --notify ntfy:<long-random-topic> --state watch-state.json
 ```
-Then subscribe to the same topic in the ntfy app (Android or iOS).
+Then subscribe to the same topic in the ntfy app (Android or iOS). On Android, open the topic's Subscription settings and turn on
+Instant delivery: with ntfy's default (Firebase) delivery a new subscription on our Solana Seeker showed no alerts for about ten
+minutes; with Instant delivery each alert popped up about 10 seconds after the order (the pitch video's phone clip used it).
 
 ### No server: let GitHub Actions run the watcher
 
